@@ -6,6 +6,24 @@
 **Scope:** in-silico assembly correctness, reproducibility, input validation, user workflow, persistence, exports and regression testing. This is a software audit and implementation brief, not an experimental protocol.  
 **Status:** read-only source audit of the baseline; no application code changed. Findings below are code-confirmed unless marked **verify**; backend execution is outstanding.
 
+### Local verification on 23 December 2026
+
+At `38d6e3d` only this brief differed from the audited commit. Git tracked
+only the migration package marker, but the development checkout contained
+ignored schema migrations 0001 through 0005. The local drift check passed
+with those files present. Phase A tracks that history without creating a new
+schema or changing the development database.
+
+The development container reported Python 3.11.15, Django 5.0 and Biopython
+1.87. The default command found zero cases. Explicit modules ran 162 with
+three pre-existing failures. The Node suite passed 7/7. The failing tests were
+`test_primer_delete_permission` (404 versus 403),
+`test_analyze_primerpair_products_allows_wraparound_product_on_circular_record`
+(0 versus 1) and `test_binding_services_use_sequence_file_loader_helper`
+(4 versus 1). The CI gate retains these assertions. In addition to the two
+template files, three service tests read private FASTA, GenBank or SnapGene
+files. Six tests total now require the explicit local media option in README.
+
 ## 1. Executive assessment
 
 Oligostore is beyond a prototype for simple cloning: it has a Django asset inventory, primer/PCR-product workflows, construct persistence, a two-step assembly designer, digest maps, a local JS selection model, server-side preview/validation, and GenBank export with feature projection. Recent commits concentrate on the cloning strategy and restriction display. The assembly module is nonetheless a **partially implemented two-input restriction-ligation simulator**, not yet a general restriction assembly engine or a dedicated Golden Gate designer.

@@ -7,6 +7,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from Bio import SeqIO
 from django.test import SimpleTestCase, override_settings
+from . import requires_local_media
 
 from core.services import primer_analysis
 from core.services import primer_binding
@@ -760,6 +761,7 @@ class CloningServiceTests(SimpleTestCase):
         self.assertEqual(sequence_choice.encoded_value, "sequence_file:7:plasmidA")
         self.assertEqual(product_choice.encoded_value, "pcr_product:12")
 
+    @requires_local_media
     def test_template_asset_choices_support_bbsi_fragment_selection(self):
         template_choices = cloning.get_template_asset_choices()
         lvl25_choice = None
@@ -1059,6 +1061,7 @@ class CloningServiceTests(SimpleTestCase):
                 user=None,
             )
 
+    @requires_local_media
     def test_bsa_i_selected_fragment_ligation_requires_matching_generated_overhangs(self):
         sequence_files_dir = self._sequence_files_dir()
         vector_record = next(
@@ -1206,6 +1209,7 @@ class CloningServiceTests(SimpleTestCase):
         self.assertIn("Sticky-end overhang mismatch: AATG vs GCTT", invalid_messages[(2, 3)])
         self.assertIn("sticky end cannot ligate to blunt end", invalid_messages[(2, 3)])
 
+    @requires_local_media
     def test_same_enzyme_fragment_selection_supports_circular_vector_backbone(self):
         sequence_files_dir = next(
             (
@@ -1732,6 +1736,7 @@ class CloningServiceTests(SimpleTestCase):
 
         self.assertEqual(record.annotations["topology"], "circular")
 
+    @requires_local_media
     def test_export_snapgene_fragment_construct_preserves_features_and_round_trips(self):
         sequence_files_dir = next(
             (

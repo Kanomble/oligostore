@@ -24,6 +24,7 @@ from core.models import (
 )
 from core.tasks import analyze_primerpair_products_task
 from core.services import cloning
+from . import LOCAL_MEDIA, requires_local_media
 
 import shutil
 import tempfile
@@ -1754,6 +1755,8 @@ class CloningViewTests(TestCase):
     def setUpClass(cls):
         super().setUpClass()
         cls._temp_media_root = tempfile.mkdtemp(prefix="oligostore-tests-")
+        if not LOCAL_MEDIA:
+            return
         source_sequence_files = next(
             (
                 parent / "media" / "sequence_files"
@@ -2564,6 +2567,7 @@ class CloningViewTests(TestCase):
             "PCR product | Insert Product | record vec2 | 6 bp | single record",
         )
 
+    @requires_local_media
     def test_cloning_construct_form_includes_template_assets_and_fragment_controls(self):
         response = self.client.get(reverse("cloning_construct_create"))
 
@@ -2611,6 +2615,7 @@ class CloningViewTests(TestCase):
             all(site.enzyme_name == "BbsI" for site in visual_preview.vector_map.restriction_sites)
         )
 
+    @requires_local_media
     def test_cloning_construct_save_preserves_bbsi_template_fragment_selection(self):
         response = self.client.get(reverse("cloning_construct_create"))
 

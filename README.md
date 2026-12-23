@@ -42,9 +42,35 @@ docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
+The repository includes the existing core migrations through 0005. For an existing
+installation, back up the database and compare `python manage.py showmigrations core`
+and `python manage.py migrate --plan` inside the web container with the deployed
+migration files. If the names and schema match, apply pending migrations normally.
+If the installation generated a different history, reconcile it against a copy
+of the database before upgrading. Do not reset the database or blindly fake migrations.
+
 ### 4. Open the app
 
 Open `http://localhost:8000`.
+
+## Tests
+
+Use the development stack with a PostgreSQL role allowed to create a disposable
+test database. The commands below run from the repository root.
+
+```bash
+docker compose exec web python manage.py check
+docker compose exec web python manage.py makemigrations --check --dry-run
+docker compose exec web python manage.py test
+node --test oligostore/static/js/cloning_assembly_state.test.js
+```
+
+Default discovery includes the original three `*_tests.py` modules and new
+`test_*.py` modules. Six integration tests require private files in
+`media/sequence_files`. To include them locally, run
+`docker compose exec -e OLIGOSTORE_TEST_LOCAL_MEDIA=1 web python manage.py test`.
+CI uses Python 3.11, PostgreSQL 15 and Node 24. Rebuild the development image
+after changing the pinned direct dependencies.
 
 ## How to Use oligostore
 
@@ -136,4 +162,3 @@ openssl x509 -in nginx/certs/localhost.crt -out localhost.crt
 If the certificate is not trusted, browser warnings are expected for self-signed certificates.
 
 # TODO's
-- fix startup by adding makemigrations and migrate executions
