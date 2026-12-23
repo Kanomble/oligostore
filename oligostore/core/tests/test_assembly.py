@@ -1,4 +1,5 @@
 import tempfile
+from unittest.mock import patch
 from dataclasses import replace
 
 from django.contrib.auth.models import User
@@ -99,6 +100,15 @@ class UnsupportedPreviewTests(TestCase):
                 rejected = self.client.post(self.url, data | overrides)
                 self.assertContains(rejected, "stale or unavailable")
                 self.assertIsNone(rejected.context["preview_data"])
+
+    def test_unsupported_strategy_cannot_fall_back_to_default(self):
+        with patch("core.views.cloning.preview_cloning_construct") as preview:
+            for step in ("assets", "preview", "save"):
+                response = self.client.post(self.url, self.data | {"step": step, "assembly_strategy": "golden_gate"})
+                self.assertContains(response, "Unsupported assembly strategy")
+                self.assertNotContains(response, "data-cloning-save-form")
+            preview.assert_not_called()
+        self.assertFalse(CloningConstruct.objects.exists())
 
     def test_historical_read_and_export_do_not_upgrade_validation(self):
         saved = CloningConstruct.objects.create(

@@ -128,7 +128,10 @@ class BaseCloningConstructForm(forms.Form):
 class CloningConstructAssetForm(BaseCloningConstructForm):
     name = forms.CharField(max_length=255)
     description = forms.CharField(required=False, widget=forms.Textarea)
-    assembly_strategy = forms.ChoiceField(choices=CloningConstruct.STRATEGY_CHOICES)
+    assembly_strategy = forms.ChoiceField(
+        choices=CloningConstruct.STRATEGY_CHOICES,
+        error_messages={"invalid_choice": "Unsupported assembly strategy. Select a valid choice."},
+    )
     vector_asset = forms.ChoiceField(choices=())
     insert_asset = forms.ChoiceField(choices=())
 
@@ -190,7 +193,10 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
 
     name = forms.CharField(max_length=255, widget=forms.HiddenInput)
     description = forms.CharField(required=False, widget=forms.HiddenInput)
-    assembly_strategy = forms.ChoiceField(choices=CloningConstruct.STRATEGY_CHOICES, widget=forms.HiddenInput)
+    assembly_strategy = forms.ChoiceField(
+        choices=CloningConstruct.STRATEGY_CHOICES, widget=forms.HiddenInput,
+        error_messages={"invalid_choice": "Unsupported assembly strategy. Select a valid choice."},
+    )
     vector_asset = forms.ChoiceField(choices=(), widget=forms.HiddenInput)
     insert_asset = forms.ChoiceField(choices=(), widget=forms.HiddenInput)
     is_circular = forms.ChoiceField(
