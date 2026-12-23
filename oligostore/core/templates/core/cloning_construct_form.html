@@ -256,10 +256,12 @@
                 <pre class="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-base-100 border border-base-300 p-4 font-mono text-sm">{{ preview_data.assembled_sequence|default:"No assembled sequence was generated." }}</pre>
             </div>
 
-            {% if preview_data.is_valid %}
+            {% if preview_token %}
+            {% include "core/partials/review_revisions.html" %}
             <form method="POST" class="mt-6" data-cloning-save-form>
                 {% csrf_token %}
                 <input type="hidden" name="step" value="save">
+                <input type="hidden" name="preview_token" value="{{ preview_token }}">
                 {% for field in assembly_form %}
                 {% if field.name != "selected_enzymes" and field.name != "is_circular" %}{{ field.as_hidden }}{% endif %}
                 {% endfor %}

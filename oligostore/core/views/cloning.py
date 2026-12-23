@@ -20,6 +20,7 @@ from ..services.cloning import (
     build_pcr_product_asset_choice,
     build_cloning_construct_detail_display,
     build_sequence_file_asset_choice,
+    prepare_cloning_construct,
     preview_cloning_construct,
     resolve_cloning_assets,
     save_cloning_construct,
@@ -30,6 +31,7 @@ from ..services.cloning_exports import (
     save_cloning_construct_sequence_file,
 )
 from ..services.listing import apply_ordering, apply_search
+from ..services.preview_revision import review_token
 from ..services.sequence_records import extract_record_features
 from .utils import paginate_queryset
 
@@ -283,6 +285,8 @@ def cloning_construct_list(request):
 @login_required
 def cloning_construct_create(request):
     asset_form = CloningConstructAssetForm(user=request.user)
+    preview_token = ""
+    review = None
     assembly_form = None
     preview_data = None
     visual_preview = None
@@ -372,21 +376,30 @@ def cloning_construct_create(request):
                         except ValueError as exc:
                             assembly_form.add_error(None, str(exc))
                         else:
-                            if step == "save":
-                                if not preview_data.is_valid:
-                                    assembly_form.add_error(
-                                        None,
-                                        "Resolve the cloning validation messages before saving this construct.",
-                                    )
-                                else:
-                                    construct = save_cloning_construct(
-                                        name=assembly_form.cleaned_data["name"],
-                                        description=assembly_form.cleaned_data["description"],
-                                        preview_data=preview_data,
-                                        user=request.user,
-                                    )
-                                    messages.success(request, "Construct assembled successfully.")
-                                    return redirect("cloning_construct_detail", construct_id=construct.id)
+                            if preview_data.is_valid:
+                                kwargs = {
+                                    "name": assembly_form.cleaned_data["name"],
+                                    "description": assembly_form.cleaned_data["description"],
+                                    "preview_data": preview_data,
+                                    "user": request.user,
+                                }
+                                try:
+                                    if step == "save":
+                                        construct = save_cloning_construct(
+                                            **kwargs, preview_token=request.POST.get("preview_token", ""),
+                                        )
+                                        messages.success(request, "Construct saved.")
+                                        return redirect("cloning_construct_detail", construct_id=construct.id)
+                                    draft = prepare_cloning_construct(**kwargs)
+                                    preview_token = review_token(draft, request.user)
+                                    review = draft.detail_display_snapshot["review"]
+                                except ValueError as exc:
+                                    preview_data = None
+                                    assembly_form.add_error(None, str(exc))
+                            elif step == "save":
+                                assembly_form.add_error(
+                                    None, "Resolve the cloning validation messages before saving this construct. Run preview again.",
+                                )
             if assembly_form is not None:
                 asset_form = CloningConstructAssetForm(
                     initial={
@@ -415,6 +428,8 @@ def cloning_construct_create(request):
             "asset_form": asset_form,
             "assembly_form": assembly_form,
             "preview_data": preview_data,
+            "preview_token": preview_token,
+            "review": review,
             "visual_preview": visual_preview,
             "map_payload": map_payload,
             "assets": assets,

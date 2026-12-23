@@ -2437,18 +2437,31 @@ class CloningViewTests(TestCase):
         )
         insert_source.users.add(self.user)
 
-        response = self.client.post(
-            reverse("cloning_construct_create"),
-            {
-                "name": "Same Enzyme Replacement Construct",
-                "description": "Same enzyme double cut replacement",
-                "vector_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{vector.id}:vec1",
-                "insert_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{insert_source.id}:ins1",
-                "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
-                "left_enzyme": "EcoRI",
-                "right_enzyme": "EcoRI",
-            },
-        )
+        url = reverse("cloning_construct_create")
+        data = {
+            "name": "Same Enzyme Replacement Construct",
+            "description": "Same enzyme double cut replacement",
+            "vector_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{vector.id}:vec1",
+            "insert_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{insert_source.id}:ins1",
+            "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
+            "left_enzyme": "EcoRI",
+            "right_enzyme": "EcoRI",
+        }
+        preview = self.client.post(url, data | {"step": "preview"})
+        token = preview.context["preview_token"]
+        self.assertTrue(token)
+        for changes in ({}, {"preview_token": "bad"}, {"preview_token": token, "is_circular": "1"}):
+            rejected = self.client.post(url, data | {"step": "save"} | changes)
+            self.assertContains(rejected, "Run preview again")
+            self.assertNotContains(rejected, "data-cloning-save-form")
+            self.assertFalse(CloningConstruct.objects.exists())
+
+        reviewed = data | {"step": "save", "preview_token": token}
+        with patch("core.services.cloning.grant_user_access", side_effect=RuntimeError("rollback")):
+            with self.assertRaisesRegex(RuntimeError, "rollback"):
+                self.client.post(url, reviewed)
+        self.assertFalse(CloningConstruct.objects.exists())
+        response = self.client.post(url, reviewed)
 
         construct = CloningConstruct.objects.get(name="Same Enzyme Replacement Construct")
         self.assertRedirects(
@@ -2457,6 +2470,33 @@ class CloningViewTests(TestCase):
         )
         self.assertTrue(construct.is_valid)
         self.assertEqual(construct.assembled_sequence, "TTTGAATTCATGCGAATTCGGG")
+        snapshot = construct.detail_display_snapshot["review"]
+        self.assertEqual(snapshot["version"], 1)
+        self.assertEqual(snapshot["result"]["length"], construct.assembled_length)
+        self.assertEqual([part["role"] for part in snapshot["sources"]], ["vector", "insert"])
+        download_url = reverse("cloning_construct_download_genbank", args=[construct.pk])
+        before = self.client.get(download_url)
+        self.assertEqual(before.status_code, 200)
+        with patch("core.services.cloning_exports._resolve_construct_asset", side_effect=AssertionError):
+            self.assertEqual(self.client.get(download_url).content, before.content)
+            self.assertEqual(self.client.get(reverse("cloning_construct_linear_view", args=[construct.pk])).status_code, 200)
+        # A source change outside the stored result must invalidate even an otherwise valid request.
+        with open(insert_source.file.path, "ab") as handle:
+            handle.write(b"A")
+        rejected = self.client.post(url, reviewed)
+        self.assertContains(rejected, "Run preview again")
+        self.assertEqual(CloningConstruct.objects.count(), 1)
+        self.assertEqual(self.client.get(download_url).content, before.content)
+        insert_source.users.remove(self.user)
+        insert_source.uploaded_by = User.objects.create_user(username="other_owner")
+        insert_source.save()
+        denied = self.client.post(url, reviewed)
+        self.assertEqual(denied.status_code, 200)
+        self.assertNotContains(denied, "data-cloning-save-form")
+        self.assertEqual(CloningConstruct.objects.count(), 1)
+        construct.detail_display_snapshot["genbank"] += "changed"
+        construct.save()
+        self.assertEqual(self.client.get(download_url).status_code, 400)
 
     def test_cloning_construct_rejects_same_enzyme_mismatched_single_and_double_cut_topology(self):
         vector = SequenceFile.objects.create(
@@ -2665,6 +2705,7 @@ class CloningViewTests(TestCase):
             reverse("cloning_construct_create"),
             {
                 "step": "save",
+                "preview_token": preview_response.context["preview_token"],
                 "name": "Template BbsI Construct",
                 "description": "Template fragment picker",
                 "vector_asset": lvl25_choice,
@@ -2747,6 +2788,7 @@ class CloningViewTests(TestCase):
             reverse("cloning_construct_create"),
             {
                 "step": "save",
+                "preview_token": preview_response.context["preview_token"],
                 "name": "EcoRI Construct",
                 "description": "Fragment picker",
                 "vector_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{vector.id}:vec1",

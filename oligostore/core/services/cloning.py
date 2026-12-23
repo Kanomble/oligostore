@@ -3148,7 +3148,7 @@ def build_cloning_construct_detail_display(
     )
 
 
-def save_cloning_construct(*, name: str, description: str, preview_data: CloningConstructPreview, user):
+def prepare_cloning_construct(*, name: str, description: str, preview_data: CloningConstructPreview, user):
     if (
         preview_data.assembly_strategy != CloningConstruct.STRATEGY_RESTRICTION_LIGATION
         or not preview_data.is_valid
@@ -3156,33 +3156,62 @@ def save_cloning_construct(*, name: str, description: str, preview_data: Cloning
         or preview_data.diagnostic is not None
     ):
         raise ValueError("Construct cannot be saved because restriction-ligation validation failed.")
+
+    # Capture the existing exporter output before issuing a review token.
+    from .cloning_exports import build_cloning_construct_record, export_cloning_construct_genbank
+    from .preview_revision import build_review
+
+    for asset in (preview_data.vector_asset, preview_data.insert_asset):
+        if asset.sequence_file and not accessible_sequence_files(user).filter(pk=asset.sequence_file.pk).exists():
+            raise ValueError("A source is no longer available.")
+        if asset.pcr_product and not accessible_pcr_products(user).filter(pk=asset.pcr_product.pk).exists():
+            raise ValueError("A source is no longer available.")
+
+    detail_display = _build_detail_display_from_preview(preview_data)
+    construct = CloningConstruct(
+        name=name,
+        description=description,
+        vector_source_type=preview_data.vector_asset.source_type,
+        vector_sequence_file=preview_data.vector_asset.sequence_file,
+        vector_template_name=preview_data.vector_asset.template_name or "",
+        vector_pcr_product=preview_data.vector_asset.pcr_product,
+        vector_record_id=preview_data.vector_asset.record_id,
+        vector_fragment_index=preview_data.vector_fragment_index,
+        insert_source_type=preview_data.insert_asset.source_type,
+        insert_sequence_file=preview_data.insert_asset.sequence_file,
+        insert_template_name=preview_data.insert_asset.template_name or "",
+        insert_pcr_product=preview_data.insert_asset.pcr_product,
+        insert_record_id=preview_data.insert_asset.record_id,
+        insert_fragment_index=preview_data.insert_fragment_index,
+        assembly_strategy=preview_data.assembly_strategy,
+        left_enzyme=preview_data.left_enzyme,
+        right_enzyme=preview_data.right_enzyme,
+        assembled_sequence=preview_data.assembled_sequence,
+        is_circular=preview_data.is_circular,
+        is_valid=preview_data.is_valid,
+        validation_messages=list(preview_data.validation_messages),
+        detail_display_snapshot=_serialize_detail_display(detail_display),
+    )
+    assign_creator(construct, user)
+    content = export_cloning_construct_genbank(construct)
+    construct.detail_display_snapshot.update({
+        "review": build_review(preview_data, content),
+        "genbank": content,
+    })
+    build_cloning_construct_record(construct)  # Verify the archive before persistence.
+    return construct
+
+
+def save_cloning_construct(*, name, description, preview_data, user, preview_token=""):
+    from django.utils.crypto import constant_time_compare
+    from .preview_revision import review_token
+
+    construct = prepare_cloning_construct(
+        name=name, description=description, preview_data=preview_data, user=user,
+    )
+    if not constant_time_compare(preview_token, review_token(construct, user)):
+        raise ValueError("The preview is missing or out of date. Run preview again.")
     with transaction.atomic():
-        detail_display = _build_detail_display_from_preview(preview_data)
-        construct = CloningConstruct(
-            name=name,
-            description=description,
-            vector_source_type=preview_data.vector_asset.source_type,
-            vector_sequence_file=preview_data.vector_asset.sequence_file,
-            vector_template_name=preview_data.vector_asset.template_name or "",
-            vector_pcr_product=preview_data.vector_asset.pcr_product,
-            vector_record_id=preview_data.vector_asset.record_id,
-            vector_fragment_index=preview_data.vector_fragment_index,
-            insert_source_type=preview_data.insert_asset.source_type,
-            insert_sequence_file=preview_data.insert_asset.sequence_file,
-            insert_template_name=preview_data.insert_asset.template_name or "",
-            insert_pcr_product=preview_data.insert_asset.pcr_product,
-            insert_record_id=preview_data.insert_asset.record_id,
-            insert_fragment_index=preview_data.insert_fragment_index,
-            assembly_strategy=preview_data.assembly_strategy,
-            left_enzyme=preview_data.left_enzyme,
-            right_enzyme=preview_data.right_enzyme,
-            assembled_sequence=preview_data.assembled_sequence,
-            is_circular=preview_data.is_circular,
-            is_valid=preview_data.is_valid,
-            validation_messages=list(preview_data.validation_messages),
-            detail_display_snapshot=_serialize_detail_display(detail_display),
-        )
-        assign_creator(construct, user)
         construct.save()
         grant_user_access(construct, user)
         return construct
@@ -3200,6 +3229,7 @@ def create_cloning_construct(
     is_circular: Optional[bool] = None,
     vector_fragment_index: Optional[int] = None,
     insert_fragment_index: Optional[int] = None,
+    preview_token: str,
     user,
 ) -> CloningConstruct:
     preview_data = preview_cloning_construct(
@@ -3216,5 +3246,6 @@ def create_cloning_construct(
         name=name,
         description=description,
         preview_data=preview_data,
+        preview_token=preview_token,
         user=user,
     )

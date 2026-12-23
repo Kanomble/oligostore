@@ -1,0 +1,16 @@
+{% if review %}
+<details class="rounded-xl border border-base-300 p-4">
+    <summary class="cursor-pointer font-semibold">Source revisions and export · version {{ review.version }}</summary>
+    <p class="mt-2 text-sm">SHA-256 checksums identify the reviewed content. The saved export preserves the annotations generated at preview time. Review their positions and strand independently.</p>
+    <dl class="mt-3 space-y-2 text-sm">
+        {% for source in review.sources %}
+        <dt>{{ source.role|capfirst }} · {{ source.name }} · {{ source.record }} · {% if source.circular %}Circular{% else %}Linear{% endif %}{% if source.fragment != None %} · Fragment {{ source.fragment }}{% endif %}</dt>
+        <dd class="font-mono break-all">{{ source.sha256 }}</dd>
+        {% endfor %}
+        <dt>Result · {{ review.result.length }} bp · {% if review.result.circular %}Circular{% else %}Linear{% endif %}</dt>
+        <dd class="font-mono break-all">{{ review.result.sha256 }}</dd>
+        <dt>GenBank export</dt>
+        <dd class="font-mono break-all">{{ review.result.export_sha256 }}</dd>
+    </dl>
+</details>
+{% endif %}

@@ -1,4 +1,5 @@
 from copy import deepcopy
+from hashlib import sha256
 from io import StringIO
 import re
 
@@ -296,6 +297,10 @@ def _append_features(record, source_features, segments):
 
 
 def build_cloning_construct_record(construct):
+    snapshot = getattr(construct, "detail_display_snapshot", {}) or {}
+    if "review" in snapshot or "genbank" in snapshot:
+        return _read_archived_record(construct, snapshot)
+
     vector_asset = _resolve_construct_asset(
         source_type=construct.vector_source_type,
         sequence_file=construct.vector_sequence_file,
@@ -461,6 +466,27 @@ def build_cloning_construct_record(construct):
     return record
 
 
+def _read_archived_record(construct, snapshot):
+    try:
+        review = snapshot["review"]
+        result = review["result"]
+        content = snapshot["genbank"]
+        if review["version"] != 1 or sha256(content.encode()).hexdigest() != result["export_sha256"]:
+            raise ValueError
+        record = SeqIO.read(StringIO(content), "genbank")
+        if (
+            str(record.seq).upper() != construct.assembled_sequence
+            or sha256(construct.assembled_sequence.encode()).hexdigest() != result["sha256"]
+            or result["length"] != len(record)
+            or result["circular"] != construct.is_circular
+            or record.annotations.get("topology") != ("circular" if construct.is_circular else "linear")
+        ):
+            raise ValueError
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("The archived result is incomplete or inconsistent. Export stopped.") from exc
+    return record
+
+
 def export_cloning_construct_genbank(construct):
     return export_cloning_construct_sequence(construct, SequenceFile.FILE_GENBANK)
 
@@ -470,8 +496,12 @@ def export_cloning_construct_sequence(construct, file_type):
     if file_type not in {SequenceFile.FILE_FASTA, SequenceFile.FILE_GENBANK}:
         raise ValueError("Unsupported sequence file type.")
 
+    record = build_cloning_construct_record(construct)
+    snapshot = getattr(construct, "detail_display_snapshot", {}) or {}
+    if file_type == SequenceFile.FILE_GENBANK and "genbank" in snapshot:
+        return snapshot["genbank"]
     handle = StringIO()
-    SeqIO.write(build_cloning_construct_record(construct), handle, file_type)
+    SeqIO.write(record, handle, file_type)
     return handle.getvalue()
 
 
