@@ -254,10 +254,12 @@ class SequenceFileViewTests(TestCase):
         )
         stored_path = sequence_file.file.path
 
-        response = self.client.post(
-            reverse("sequencefile_delete", args=[sequence_file.id]),
-            {"next": reverse("sequencefile_list")},
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("sequencefile_delete", args=[sequence_file.id]),
+                {"next": reverse("sequencefile_list")},
+            )
+            self.assertTrue(Path(stored_path).exists())
 
         self.assertRedirects(response, reverse("sequencefile_list"))
         self.assertFalse(SequenceFile.objects.filter(id=sequence_file.id).exists())

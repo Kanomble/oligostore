@@ -1,5 +1,6 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Case, IntegerField, Value, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
@@ -16,6 +17,7 @@ from ..models import AnalysisJob, Primer, SequenceFeature, SequenceFile
 from ..forms import clean_optional_sequence_value, clean_sequence_value
 from ..services.async_jobs import create_analysis_job, get_owned_job_or_404, mark_job_running
 from ..services.creation import create_pcr_product, create_primer_and_optional_feature
+from ..services.file_deletion import delete_sequence_file
 from ..services.listing import apply_ordering, apply_search
 from ..services.primer_binding import analyze_primer_binding
 from ..services.sequence_loader import load_sequences
@@ -177,14 +179,17 @@ def sequencefile_delete(request, sequencefile_id):
     if request.method != "POST":
         return HttpResponse("POST only", status=405)
 
-    sequence_file = get_object_or_404(
-        editable_sequence_files(request.user),
-        id=sequencefile_id,
-    )
-    redirect_url = request.POST.get("next") or request.META.get("HTTP_REFERER") or redirect("sequencefile_list").url
-    sequence_file_name = sequence_file.name
-    sequence_file.file.delete(save=False)
-    sequence_file.delete()
+    redirect_url = redirect("sequencefile_list").url
+    next_url = request.POST.get("next", "")
+    if next_url.startswith(redirect_url + "?"):
+        redirect_url = next_url
+    with transaction.atomic():
+        sequence_file = get_object_or_404(
+            editable_sequence_files(request.user).select_for_update(),
+            id=sequencefile_id,
+        )
+        sequence_file_name = sequence_file.name
+        delete_sequence_file(sequence_file)
     messages.success(request, f"Deleted sequence file {sequence_file_name}.")
     return redirect(redirect_url)
 

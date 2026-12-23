@@ -98,6 +98,13 @@ class SequenceFile(models.Model):
         return self.name
 
 
+class PendingFileDeletion(models.Model):
+    """Storage work recorded in the same transaction as the file removal."""
+
+    name = models.CharField(max_length=100, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SequenceFeature(models.Model):
     TYPE_PRIMER_BIND = "primer_bind"
     TYPE_CUSTOM = "custom"
