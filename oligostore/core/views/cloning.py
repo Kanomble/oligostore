@@ -184,14 +184,21 @@ def _form_field_values(form, field_name):
     return [value]
 
 
-def _build_assembly_visual_preview(assembly_form, assets):
+def _build_assembly_visual_preview(assembly_form, assets, map_payload):
     if assembly_form is None or assets is None:
         return None
     # Display overlays must never select or revalidate a submitted plan.
+    overlays = _form_field_values(assembly_form, "selected_enzymes")
+    if any(
+        sum(item[role + "Count"] for item in map_payload["enzymes"] if item["name"] in overlays)
+        > map_payload["markerLimit"]
+        for role in ("vector", "insert")
+    ):
+        overlays = []  # The interactive panel will report the limit for the affected map.
     return build_cloning_assembly_visual_preview(
         vector_asset=assets.vector_asset,
         insert_asset=assets.insert_asset,
-        map_enzyme_names=_form_field_values(assembly_form, "selected_enzymes"),
+        map_enzyme_names=overlays,
     )
 
 
@@ -284,7 +291,7 @@ def cloning_construct_list(request):
 
 @login_required
 def cloning_construct_create(request):
-    asset_form = CloningConstructAssetForm(user=request.user)
+    asset_form = None
     preview_token = ""
     review = None
     assembly_form = None
@@ -306,7 +313,6 @@ def cloning_construct_create(request):
             is_valid=False,
         )
         initial = _build_construct_asset_form_values(review_construct)
-        asset_form = CloningConstructAssetForm(initial=initial, user=request.user)
         assembly_form = CloningConstructAssemblyForm(initial=initial, user=request.user)
         try:
             assets = resolve_cloning_assets(
@@ -400,26 +406,12 @@ def cloning_construct_create(request):
                                 assembly_form.add_error(
                                     None, "Resolve the cloning validation messages before saving this construct. Run preview again.",
                                 )
-            if assembly_form is not None:
-                asset_form = CloningConstructAssetForm(
-                    initial={
-                        "name": assembly_form.data.get("name", ""),
-                        "description": assembly_form.data.get("description", ""),
-                        "assembly_strategy": assembly_form.data.get("assembly_strategy", ""),
-                        "vector_asset": assembly_form.data.get("vector_asset", ""),
-                        "insert_asset": assembly_form.data.get("insert_asset", ""),
-                        "left_enzyme": assembly_form.data.get("left_enzyme", ""),
-                        "right_enzyme": assembly_form.data.get("right_enzyme", ""),
-                        "is_circular": assembly_form.data.get("is_circular", ""),
-                        "selected_enzymes": assembly_form.data.getlist("selected_enzymes"),
-                        "vector_fragment_index": assembly_form.data.get("vector_fragment_index", ""),
-                        "insert_fragment_index": assembly_form.data.get("insert_fragment_index", ""),
-                    },
-                    user=request.user,
-                )
 
-    visual_preview = _build_assembly_visual_preview(assembly_form, assets)
+    if asset_form is None and assembly_form is None:
+        asset_form = CloningConstructAssetForm(user=request.user)
+
     map_payload = _build_assembly_map_payload(assembly_form, assets)
+    visual_preview = _build_assembly_visual_preview(assembly_form, assets, map_payload)
 
     return render(
         request,

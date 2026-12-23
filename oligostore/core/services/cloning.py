@@ -539,6 +539,9 @@ TEMPLATE_SEQUENCE_FILENAMES = (
     "LvL25_without_J23100.gb",
     "tProm_leader_sequence_CRISPR_1.gb",
 )
+MAX_PREVIEW_BASES = 100_000
+MAX_MAP_OVERLAYS = 12
+MAX_MAP_MARKERS = 500
 DNA_COMPLEMENT = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 END_BLUNT = "blunt"
 END_STICKY = "sticky"
@@ -1279,15 +1282,20 @@ def build_cloning_assembly_map_payload(
         enzyme = _get_enzyme_by_name(enzyme_name)
         if enzyme is None:
             continue
+        vector_positions = vector_positions_by_name.get(enzyme_name, ())
+        insert_positions = insert_positions_by_name.get(enzyme_name, ())
         enzyme_payload.append(
             {
                 "name": enzyme_name,
                 "siteSequence": str(getattr(enzyme, "site", "") or ""),
-                "vectorCutPositions": list(vector_positions_by_name.get(enzyme_name, ())),
-                "insertCutPositions": list(insert_positions_by_name.get(enzyme_name, ())),
+                "vectorCount": len(vector_positions),
+                "insertCount": len(insert_positions),
+                "vectorCutPositions": list(vector_positions) if len(vector_positions) <= MAX_MAP_MARKERS else [],
+                "insertCutPositions": list(insert_positions) if len(insert_positions) <= MAX_MAP_MARKERS else [],
             }
         )
     return {
+        "markerLimit": MAX_MAP_MARKERS,
         "vector": {
             "role": "Vector",
             "assetName": vector_asset.name,
@@ -1896,12 +1904,19 @@ def _resolve_sequence_file_asset(sequence_file):
     )
 
 
+def _unique_record(records, record_id):
+    matches = [record for record in records if str(record.id) == record_id]
+    if len(matches) > 1:
+        raise ValueError("This record name is ambiguous. Source record names must be unique.")
+    return matches[0] if matches else None
+
+
 def _resolve_sequence_file_record_asset(sequence_file, record_id: str):
     records = _load_sequence_file_records(sequence_file)
     normalized_record_id = str(record_id or "").strip()
     if not normalized_record_id:
         raise ValueError("A sequence record must be selected for cloning.")
-    record = next((record for record in records if str(record.id) == normalized_record_id), None)
+    record = _unique_record(records, normalized_record_id)
     if record is None:
         raise ValueError(
             f"Record '{normalized_record_id}' is not available in sequence file '{sequence_file.name}'."
@@ -1935,7 +1950,7 @@ def _resolve_template_asset(template_name, record_id: Optional[str] = None):
     template_path, records = _load_template_records(template_name)
     normalized_record_id = str(record_id or "").strip()
     if normalized_record_id:
-        record = next((record for record in records if str(record.id) == normalized_record_id), None)
+        record = _unique_record(records, normalized_record_id)
         if record is None:
             raise ValueError(
                 f"Record '{normalized_record_id}' is not available in template '{template_path.name}'."
@@ -2000,6 +2015,13 @@ def parse_asset_choice(choice: str):
 
 
 def resolve_asset_choice(*, user, choice: str) -> ResolvedCloningAsset:
+    asset = _resolve_available_asset(user=user, choice=choice)
+    if len(asset.sequence or "") > MAX_PREVIEW_BASES:
+        raise ValueError(f"Preview is limited to {MAX_PREVIEW_BASES:,} bases per source.")
+    return asset
+
+
+def _resolve_available_asset(*, user, choice: str) -> ResolvedCloningAsset:
     asset_choice = parse_asset_choice(choice)
     if asset_choice.source_type == CloningConstruct.SOURCE_SEQUENCE_FILE:
         sequence_file = accessible_sequence_files(user).filter(id=asset_choice.object_id).first()
@@ -2014,6 +2036,8 @@ def resolve_asset_choice(*, user, choice: str) -> ResolvedCloningAsset:
             raise ValueError("Selected PCR product is not available.")
         return _resolve_pcr_product_asset(pcr_product)
     if asset_choice.source_type == CloningConstruct.SOURCE_TEMPLATE:
+        if asset_choice.object_id not in TEMPLATE_SEQUENCE_FILENAMES:
+            raise ValueError("Selected template is not available.")
         return _resolve_template_asset(asset_choice.object_id, asset_choice.record_id)
     raise ValueError("Unknown cloning asset type.")
 

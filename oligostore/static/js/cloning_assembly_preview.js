@@ -21,6 +21,7 @@
   }
 
   const mapPayload = readMapPayload();
+  const enzymesByName = enzymePayloadByName();
 
   function getCloningPreviewForm() {
     return document.getElementById("cloning-assembly-preview-form");
@@ -206,9 +207,8 @@
   }
 
   function selectedEnzymePayloads(state) {
-    const byName = enzymePayloadByName();
     return (state && state.selectedEnzymes ? state.selectedEnzymes : [])
-      .map((name) => byName.get(name))
+      .map((name) => enzymesByName.get(name))
       .filter(Boolean);
   }
 
@@ -297,6 +297,7 @@
   }
 
   function applyFragmentDataset(element, role, fragment) {
+    element.setAttribute("aria-label", role + " " + fragmentTitle(fragment));
     element.dataset.cloningRegionPicker = "";
     element.dataset.mapRole = role;
     element.dataset.fragmentField = roleFieldName(role);
@@ -348,7 +349,7 @@
     const svg = createSvgElement("svg", {
       class: "assembly-plasmid-map",
       viewBox: "-8 -8 116 116",
-      role: "img",
+      role: "group",
       "aria-label": `Circular ${role} map`,
     });
     svg.appendChild(createSvgElement("circle", { class: "assembly-plasmid-backbone", cx: 50, cy: 50, r: 35 }));
@@ -361,6 +362,7 @@
         tabindex: 0,
         role: "button",
         "data-cloning-enzyme-picker": "",
+        "aria-label": `${cut.enzymeName} at ${role} base ${cut.position + 1}`,
         "data-site-id": `${role}-${cut.enzymeName.toLowerCase()}-${cut.position}`,
         "data-map-role": role,
         "data-enzyme-name": cut.enzymeName,
@@ -423,6 +425,7 @@
       site.className = "assembly-linear-site is-selected";
       site.style.left = `${((cut.position / sequenceLength) * 100).toFixed(3)}%`;
       site.title = `${cut.enzymeName} at ${role} base ${cut.position + 1}`;
+      site.setAttribute("aria-label", site.title);
       site.dataset.cloningEnzymePicker = "";
       site.dataset.siteId = `${role}-${cut.enzymeName.toLowerCase()}-${cut.position}`;
       site.dataset.mapRole = role;
@@ -501,6 +504,16 @@
       if (!panel || !mapPayload[role]) {
         return;
       }
+      const count = selectedEnzymePayloads(state).reduce((sum, item) => sum + item[role + "Count"], 0);
+      if (count > mapPayload.markerLimit) {
+        const message = `Map hidden. ${count} markers exceed the display limit of ${mapPayload.markerLimit}. Remove overlays to continue.`;
+        const body = panel.querySelector("[data-cloning-map-body]");
+        body.replaceChildren();
+        appendMapStatus(body, message);
+        const table = document.querySelector(`[data-cloning-digest-fragments][data-map-role="${role}"]`);
+        if (table) table.textContent = message;
+        return;
+      }
       if (mapPayload[role].mapShape === "circular") {
         renderCircularMap(panel, role, state);
       } else {
@@ -513,7 +526,6 @@
 
   function refreshUnifiedEnzymeTable(form) {
     const selectedSet = new Set(selectedValues(form && form.elements.selected_enzymes));
-    const byName = enzymePayloadByName();
     const rows = Array.from(document.querySelectorAll("[data-cloning-enzyme-row]"));
     const searchInput = document.querySelector("[data-cloning-enzyme-search]");
     const query = String(searchInput ? searchInput.value || "" : "").trim().toLowerCase();
@@ -529,7 +541,7 @@
     rows.forEach((row) => {
       const name = row.dataset.enzymeName || "";
       const checkbox = row.querySelector("[data-cloning-enzyme-toggle]");
-      const enzyme = byName.get(name);
+      const enzyme = enzymesByName.get(name);
       row.classList.toggle("is-selected", selectedSet.has(name));
       row.hidden = !visibleRows.has(row);
       if (checkbox) {
@@ -538,10 +550,10 @@
       const vectorTarget = row.querySelector("[data-cloning-enzyme-vector-count]");
       const insertTarget = row.querySelector("[data-cloning-enzyme-insert-count]");
       if (vectorTarget) {
-        vectorTarget.textContent = enzyme ? String((enzyme.vectorCutPositions || []).length) : "0";
+        vectorTarget.textContent = enzyme ? String(enzyme.vectorCount) : "—";
       }
       if (insertTarget) {
-        insertTarget.textContent = enzyme ? String((enzyme.insertCutPositions || []).length) : "0";
+        insertTarget.textContent = enzyme ? String(enzyme.insertCount) : "—";
       }
     });
     const summary = document.querySelector("[data-cloning-enzyme-selection-summary]");
@@ -676,6 +688,12 @@
       return;
     }
     const current = selectedValues(form.elements.selected_enzymes);
+    const limit = Number(form.elements.selected_enzymes.dataset.overlayLimit);
+    if (checkbox.checked && current.length >= limit) {
+      checkbox.checked = false;
+      setCloningVisualFeedback(`Show at most ${limit} overlays.`, "text-error");
+      return;
+    }
     const next = checkbox.checked
       ? current.concat([enzymeName]).filter((value, index, list) => list.indexOf(value) === index)
       : current.filter((value) => value !== enzymeName);

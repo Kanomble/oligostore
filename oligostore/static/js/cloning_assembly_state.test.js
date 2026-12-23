@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const selection = require("./cloning_assembly_state");
 
@@ -81,4 +82,50 @@ test("preview interaction script paginates the enzyme selection table", () => {
   assert.match(source, /data-cloning-enzyme-prev-page/);
   assert.match(source, /data-cloning-enzyme-next-page/);
   assert.match(source, /data-cloning-enzyme-page-info/);
+});
+
+test("the form invalidates stale results before the next paint and preserves overlay-only edits", () => {
+  const handlers = {};
+  const elements = {};
+  for (const [name, value] of Object.entries({
+    left_enzyme: "A", right_enzyme: "A", is_circular: "0",
+    vector_fragment_index: "issued-one", insert_fragment_index: "issued-two",
+    selected_enzymes: "",
+  })) {
+    elements[name] = { name, value, closest: () => null };
+  }
+  elements.selected_enzymes.options = [{ value: "B", selected: false }];
+  const preview = {};
+  const stale = {};
+  const button = { classList: { toggle() {} } };
+  const save = { dataset: {}, querySelector: () => button };
+  const document = {
+    getElementById: (id) => id === "cloning-assembly-preview-form" ? { elements } : null,
+    querySelector: (selector) => ({
+      "[data-cloning-save-form]": save,
+      "[data-preview-stale]": stale,
+    })[selector],
+    querySelectorAll: (selector) => selector === "[data-cloning-authoritative-preview]" ? [preview] : [],
+    addEventListener(name, fn) { (handlers[name] ??= []).push(fn); },
+  };
+  const window = { RestrictionLigationSelection: selection, requestAnimationFrame: () => 1 };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "cloning_assembly_preview.js"), "utf8"), { document, window });
+  const change = (target) => handlers.change.forEach((handler) => handler({ target }));
+  elements.selected_enzymes.options[0].selected = true;
+  change(elements.selected_enzymes);
+  assert.equal(button.disabled, false);
+  assert.equal(elements.vector_fragment_index.value, "issued-one");
+  elements.is_circular.value = "1";
+  change(elements.is_circular);
+  assert.equal(button.disabled, true);
+  assert.equal(preview.hidden, true);
+  assert.equal(stale.hidden, false);
+  elements.is_circular.value = "0";
+  change(elements.is_circular);
+  assert.equal(button.disabled, false);
+  elements.left_enzyme.value = "B";
+  change(elements.left_enzyme);
+  assert.equal(elements.insert_fragment_index.disabled, true);
+  assert.equal(elements.vector_fragment_index.value, "");
+  assert.equal(button.disabled, true);
 });

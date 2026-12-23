@@ -12,6 +12,7 @@ from .access import (
 from .models import CloningConstruct, Primer, PrimerPair, Project, SequenceFile
 import re
 from .services.cloning import (
+    MAX_MAP_OVERLAYS,
     build_digest_fragment_choices,
     build_pcr_product_asset_choice,
     build_sequence_file_asset_choice,
@@ -169,15 +170,6 @@ class RevisionChoiceField(forms.ChoiceField):
         return self.indices[key] if key else ""
 
 
-def _ensure_choice(choices, value, label=None):
-    normalized_value = str(value or "").strip()
-    if not normalized_value:
-        return choices
-    if any(str(choice_value) == normalized_value for choice_value, _ in choices):
-        return choices
-    return list(choices) + [(normalized_value, label or normalized_value)]
-
-
 def _format_circular_choice(value):
     if isinstance(value, bool):
         return "1" if value else "0"
@@ -197,8 +189,9 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         choices=CloningConstruct.STRATEGY_CHOICES, widget=forms.HiddenInput,
         error_messages={"invalid_choice": "Unsupported assembly strategy. Select a valid choice."},
     )
-    vector_asset = forms.ChoiceField(choices=(), widget=forms.HiddenInput)
-    insert_asset = forms.ChoiceField(choices=(), widget=forms.HiddenInput)
+    # Resolve these references through access-filtered queries in the view.
+    vector_asset = forms.CharField(widget=forms.HiddenInput)
+    insert_asset = forms.CharField(widget=forms.HiddenInput)
     is_circular = forms.ChoiceField(
         choices=RESULT_TOPOLOGY_CHOICES,
         required=False,
@@ -221,26 +214,17 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         user = kwargs.pop("user", None)
         self.user = user
         super().__init__(*args, **kwargs)
-        asset_choices = _build_cloning_asset_choices(user)
-        if self.is_bound:
-            asset_choices = _ensure_choice(
-                asset_choices,
-                self.data.get("vector_asset"),
-                "Submitted vector asset",
-            )
-            asset_choices = _ensure_choice(
-                asset_choices,
-                self.data.get("insert_asset"),
-                "Submitted insert asset",
-            )
-        self.fields["vector_asset"].choices = asset_choices
-        self.fields["insert_asset"].choices = list(asset_choices)
         selected_vector_asset = (
             self.data.get("vector_asset")
             if self.is_bound
             else self.initial.get("vector_asset")
         )
-        if not self.is_bound:
+        if self.is_bound and not self.data.get("is_circular"):
+            self.data = self.data.copy()
+            self.data["is_circular"] = _format_circular_choice(
+                self._default_result_is_circular(selected_vector_asset)
+            )
+        elif not self.is_bound:
             if self.initial.get("is_circular") not in (None, ""):
                 self.initial["is_circular"] = _format_circular_choice(self.initial.get("is_circular"))
             else:
@@ -310,6 +294,7 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
             {
                 "class": "hidden",
                 "data-cloning-selected-enzymes-control": "1",
+                "data-overlay-limit": MAX_MAP_OVERLAYS,
                 "aria-hidden": "true",
             }
         )
@@ -330,6 +315,12 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
                 raise forms.ValidationError(str(exc), code="invalid_source") from exc
         return data
 
+    def clean_selected_enzymes(self):
+        names = self.cleaned_data["selected_enzymes"]
+        if len(names) > MAX_MAP_OVERLAYS:
+            raise forms.ValidationError(f"Show at most {MAX_MAP_OVERLAYS} overlays.", code="overlay_limit")
+        return names
+
     def _default_result_is_circular(self, selected_vector_asset):
         if not selected_vector_asset:
             return False
@@ -340,10 +331,8 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         return vector_asset.is_circular
 
     def clean_is_circular(self):
-        value = self.cleaned_data.get("is_circular")
-        if value == "":
-            return self._default_result_is_circular(self.cleaned_data.get("vector_asset"))
-        return _format_circular_choice(value) == "1"
+        return _format_circular_choice(self.cleaned_data["is_circular"]) == "1"
+
 
 class CloningConstructSequenceFileForm(forms.Form):
     name = forms.CharField(max_length=255)

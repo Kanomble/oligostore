@@ -55,6 +55,30 @@ Open `http://localhost:8000`.
 
 ## Construct validation and historical data
 
+Choose the exact records, set the plan fields and run **Preview Assembly**.
+The map checkboxes control the display independently. Click a map region or
+focus it and press Enter or Space to inspect it. Where the server provides
+fragment options, use the form selectors and preview again after editing.
+Changing the plan clears dependent choices. The selection IDs are specific
+to the user, source content, role and available options.
+
+The save request must include the server-issued preview token. The server
+rechecks source access and compares the reviewed plan, source checksums and
+result with the current request. If the review is stale, run preview again.
+Existing clients must submit the current form values, including the opaque
+choice IDs. Python callers of `create_cloning_construct` and
+`save_cloning_construct` must also supply `preview_token`.
+New records keep the reviewed GenBank text in the existing JSON snapshot.
+The detail page shows the input and export checksums under **Source revisions
+and export**. Downloads, the linear view and saved sequence files use the
+archive. A damaged archive stops export. Existing foreign-key deletion rules
+still apply, so this snapshot is not a backup.
+
+The interactive view limits each source to 100,000 bases and displays up to
+12 overlays and 500 markers per map. Excess markers hide the affected map
+instead of displaying partial data. Limits apply after parsing. They do not
+bound upload size or every internal computation.
+
 New two-enzyme previews without junction evidence show **Unsupported**, return
 no sequence and cannot be saved. The server checks the request even when the
 save form is bypassed. A passing preview only describes the software checks.
@@ -63,9 +87,14 @@ New saves record a validation version in the existing display snapshot. For
 older two-enzyme records marked valid, the list and detail pages show **Legacy
 unverified** unless the saved messages document a generated-end check. This
 conservative rule may flag records with incomplete history. Stored sequences,
-messages and flags remain unchanged. Historical export still needs accessible
+messages and flags remain unchanged. Export of records without an archive still needs accessible
 source data and exact sequence reproduction. It labels unverified records in
 the GenBank comment.
+
+The simulator still has the geometry, orientation, automatic selection and
+annotation limitations listed in [the assembly audit](docs/CODEX_ASSEMBLY_AUDIT.md).
+The archive preserves existing output without correcting its feature positions.
+Golden Gate and ordered multi-part design are unavailable.
 
 ## Tests
 

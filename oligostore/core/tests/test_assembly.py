@@ -110,6 +110,46 @@ class UnsupportedPreviewTests(TestCase):
             preview.assert_not_called()
         self.assertFalse(CloningConstruct.objects.exists())
 
+    def test_ambiguous_unavailable_and_oversized_sources_are_rejected(self):
+        duplicate = self.upload("dup", "AAA\n>dup\nCCC")
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            cloning.resolve_asset_choice(user=self.user, choice=f"sequence_file:{duplicate.pk}:dup")
+        with self.assertRaisesRegex(ValueError, "not available"):
+            cloning.resolve_asset_choice(user=self.user, choice="template:private.gb:dup")
+        with patch.object(cloning, "MAX_PREVIEW_BASES", 4):
+            rejected = self.client.post(self.url, self.data | {"step": "preview"})
+            self.assertContains(rejected, "Preview is limited")
+            self.assertIsNone(rejected.context["preview_data"])
+
+    def test_excess_overlays_do_not_reach_map_or_save(self):
+        data = self.data | {"step": "save", "selected_enzymes": ["EcoRI"] * (cloning.MAX_MAP_OVERLAYS + 1)}
+        response = self.client.post(self.url, data)
+        self.assertContains(response, "Show at most")
+        self.assertIsNone(response.context["map_payload"])
+        self.assertFalse(CloningConstruct.objects.exists())
+
+    def test_large_overlay_retains_count_without_rendering_truncated_data(self):
+        data = self.data | {"step": "preview", "selected_enzymes": ["EcoRI"]}
+        with patch.object(cloning, "MAX_MAP_MARKERS", 0):
+            response = self.client.post(self.url, data)
+        payload = response.context["map_payload"]
+        row = next(item for item in payload["enzymes"] if item["name"] == "EcoRI")
+        self.assertGreater(row["vectorCount"], payload["markerLimit"])
+        self.assertEqual(row["vectorCutPositions"], [])
+        self.assertFalse(response.context["visual_preview"].vector_map.restriction_sites)
+
+    def test_preview_authorizes_selected_sources_without_loading_inventory(self):
+        with patch("core.forms._build_cloning_asset_choices", return_value=[]) as inventory:
+            response = self.client.post(self.url, self.data | {"step": "preview"})
+            self.assertIsNotNone(response.context["preview_data"])
+            self.insert.uploaded_by = User.objects.create_user(username="private_owner")
+            self.insert.save()
+            self.insert.users.remove(self.user)
+            denied = self.client.post(self.url, self.data | {"step": "preview"})
+            self.assertContains(denied, "Selected sequence file is not available")
+            self.assertIsNone(denied.context["map_payload"])
+            inventory.assert_not_called()
+
     def test_historical_read_and_export_do_not_upgrade_validation(self):
         saved = CloningConstruct.objects.create(
             name="Old record", creator=self.user, is_valid=True,

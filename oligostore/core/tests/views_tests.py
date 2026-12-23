@@ -2450,6 +2450,8 @@ class CloningViewTests(TestCase):
         preview = self.client.post(url, data | {"step": "preview"})
         token = preview.context["preview_token"]
         self.assertTrue(token)
+        self.assertEqual(preview.context["assembly_form"]["is_circular"].value(), "0")
+        self.assertContains(preview, 'id="id_left_enzyme"', count=1)
         for changes in ({}, {"preview_token": "bad"}, {"preview_token": token, "is_circular": "1"}):
             rejected = self.client.post(url, data | {"step": "save"} | changes)
             self.assertContains(rejected, "Run preview again")

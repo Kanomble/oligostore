@@ -16,7 +16,7 @@
     <div data-cloning-map-body>
     {% if sequence_map.is_circular_map %}
     <div class="assembly-plasmid-wrap">
-        <svg class="assembly-plasmid-map" viewBox="-8 -8 116 116" role="img" aria-label="Circular {{ role_badge }} map">
+        <svg class="assembly-plasmid-map" viewBox="-8 -8 116 116" role="group" aria-label="Circular {{ role_badge }} map">
             <circle class="assembly-plasmid-backbone" cx="50" cy="50" r="35"></circle>
             {% for region in sequence_map.regions %}
             {% for segment in region.circular_draw_segments %}
@@ -32,6 +32,7 @@
                 {% if region.selectable %}
                 tabindex="0"
                 role="button"
+                aria-label="{{ region.title }}"
                 data-cloning-region-picker
                 data-map-role="{{ role_badge }}"
                 data-fragment-field="{{ region.field_name }}"
@@ -51,6 +52,7 @@
                 class="assembly-site-marker {% if site.is_selected %}is-selected{% endif %}"
                 tabindex="0"
                 role="button"
+                aria-label="{{ site.title }}"
                 data-cloning-enzyme-picker
                 data-site-id="{{ site.stable_id }}"
                 data-map-role="{{ role_badge }}"
