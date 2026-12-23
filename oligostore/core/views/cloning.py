@@ -32,6 +32,7 @@ from ..services.cloning_exports import (
 )
 from ..services.listing import apply_ordering, apply_search
 from ..services.preview_revision import review_token
+from ..services.search_session import SearchUnavailable, search_session
 from ..services.sequence_records import extract_record_features
 from .utils import paginate_queryset
 
@@ -291,6 +292,22 @@ def cloning_construct_list(request):
 
 @login_required
 def cloning_construct_create(request):
+    try:
+        with search_session():
+            return _construct_wizard(request)
+    except SearchUnavailable as exc:
+        return render(
+            request,
+            "core/cloning_construct_form.html",
+            {
+                "asset_form": CloningConstructAssetForm(initial=request.POST.dict(), user=request.user),
+                "search_error": exc,
+            },
+            status=503,
+        )
+
+
+def _construct_wizard(request):
     asset_form = None
     preview_token = ""
     review = None
@@ -445,7 +462,7 @@ def cloning_construct_linear_view(request, construct_id):
     construct = _get_accessible_construct(request, construct_id)
     try:
         context = _build_construct_linear_page_context(request, construct)
-    except ValueError as exc:
+    except (ValueError, SearchUnavailable) as exc:
         messages.error(request, str(exc))
         return redirect("cloning_construct_detail", construct_id=construct.id)
 
@@ -474,7 +491,7 @@ def cloning_construct_save_sequence_file(request, construct_id):
                 description=save_sequence_file_form.cleaned_data["description"],
                 file_type=save_sequence_file_form.cleaned_data["file_type"],
             )
-        except ValueError as exc:
+        except (ValueError, SearchUnavailable) as exc:
             save_sequence_file_form.add_error(None, str(exc))
         else:
             messages.success(request, f"Saved construct as sequence file {sequence_file.name}.")
@@ -487,7 +504,7 @@ def cloning_construct_save_sequence_file(request, construct_id):
                 construct,
                 save_sequence_file_form=save_sequence_file_form,
             )
-        except ValueError as exc:
+        except (ValueError, SearchUnavailable) as exc:
             messages.error(request, str(exc))
             context = _build_construct_detail_context(
                 request,
@@ -537,6 +554,8 @@ def cloning_construct_download_genbank(request, construct_id):
     construct = _get_accessible_construct(request, construct_id)
     try:
         exported_genbank = export_cloning_construct_genbank(construct)
+    except SearchUnavailable as exc:
+        return HttpResponse(str(exc), status=503)
     except ValueError as exc:
         return HttpResponse(str(exc), status=400)
 

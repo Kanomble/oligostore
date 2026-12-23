@@ -5,13 +5,13 @@ from pathlib import Path
 from typing import Optional
 
 from Bio.Restriction import CommOnly
-from Bio.Seq import Seq
 from django.conf import settings
 from django.db import transaction
 
 from ..access import accessible_pcr_products, accessible_sequence_files
 from ..models import CloningConstruct
 from .ownership import assign_creator, grant_user_access
+from .search_session import SearchUnavailable, search
 from .sequence_records import IUPAC_DNA_BASES, get_sequence_records
 from .sequence_loader import load_sequences
 
@@ -658,16 +658,7 @@ def get_detected_enzyme_choices(*, user, selected_asset_choice=None):
     except ValueError:
         return []
 
-    detected = set()
-    for sequence in [asset.sequence]:
-        try:
-            results = CommOnly.search(Seq(sequence), linear=True)
-        except Exception:
-            continue
-        for enzyme, cut_positions in results.items():
-            if cut_positions:
-                detected.add(str(enzyme))
-
+    detected = {str(enzyme) for enzyme, positions in search(asset.sequence).items() if positions}
     return [(name, name) for name in sorted(detected)]
 
 
@@ -712,10 +703,7 @@ def _build_cut_site_preview(*, vector_sequence: str, insert_sequence: str, enzym
 
 
 def _find_cut_positions(sequence: str, enzyme):
-    try:
-        results = CommOnly.search(Seq(sequence), linear=True)
-    except Exception:
-        return []
+    results = search(sequence)
     return [int(position) - 1 for position in results.get(enzyme, [])]
 
 
@@ -986,10 +974,7 @@ def _cut_positions_for_enzyme_names(sequence: str, enzyme_names: tuple[str, ...]
 
 
 def _restriction_search_positions_by_name(sequence: str) -> dict[str, tuple[int, ...]]:
-    try:
-        results = CommOnly.search(Seq(str(sequence or "").upper()), linear=True)
-    except Exception:
-        return {}
+    results = search(str(sequence or "").upper())
     return {
         str(enzyme): tuple(sorted(int(position) - 1 for position in cut_positions))
         for enzyme, cut_positions in results.items()
@@ -2232,10 +2217,7 @@ def _cut_events_for_enzyme(*, sequence: str, enzyme_name: str, enzyme) -> tuple[
 def _all_restriction_cut_events(sequence: str) -> tuple[RestrictionCutEvent, ...]:
     sequence = str(sequence or "").upper()
     events = []
-    try:
-        results = CommOnly.search(Seq(sequence), linear=True)
-    except Exception:
-        return tuple()
+    results = search(sequence)
     for enzyme, cut_positions in results.items():
         enzyme_name = str(enzyme)
         events.extend(
@@ -3091,6 +3073,16 @@ def build_cloning_construct_detail_display(
     if detail_display_snapshot:
         return _deserialize_detail_display(detail_display_snapshot)
 
+    try:
+        return _build_legacy_detail_display(construct)
+    except SearchUnavailable as exc:
+        return CloningConstructDetailDisplay(
+            junction_context_window=CloningConstruct.JUNCTION_CONTEXT_WINDOW,
+            source_errors=(str(exc),),
+        )
+
+
+def _build_legacy_detail_display(construct):
     source_errors = []
     try:
         vector_asset = _resolve_construct_asset(

@@ -150,6 +150,35 @@ class UnsupportedPreviewTests(TestCase):
             self.assertIsNone(denied.context["map_payload"])
             inventory.assert_not_called()
 
+    def test_search_failure_is_not_an_empty_result(self):
+        with patch.object(cloning.CommOnly, "search", return_value={}):
+            empty = self.client.post(self.url, self.data | {"step": "assets"})
+        self.assertContains(empty, "No restriction enzymes were detected")
+        for step in ("assets", "preview", "save"):
+            with self.subTest(step=step), patch.object(
+                cloning.CommOnly, "search", side_effect=RuntimeError("private backend detail"),
+            ):
+                failed = self.client.post(self.url, self.data | {"step": step})
+                self.assertContains(failed, 'data-error-code="search_unavailable"', status_code=503)
+                self.assertNotContains(failed, "private backend detail", status_code=503)
+                self.assertNotContains(failed, "data-cloning-save-form", status_code=503)
+        self.assertFalse(CloningConstruct.objects.exists())
+
+    def test_search_results_are_shared_only_within_one_request(self):
+        with patch.object(cloning.CommOnly, "search", wraps=cloning.CommOnly.search) as search:
+            for expected in (2, 4):
+                response = self.client.post(self.url, self.data | {"step": "preview"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(search.call_count, expected)
+
+    def test_second_source_failure_discards_partial_state_and_allows_retry(self):
+        with patch.object(cloning.CommOnly, "search", side_effect=[{}, RuntimeError("unavailable")]):
+            response = self.client.post(self.url, self.data | {"step": "assets"})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotContains(response, "cloning-map-data", status_code=503)
+        retried = self.client.post(self.url, self.data | {"step": "assets"})
+        self.assertContains(retried, "cloning-map-data")
+
     def test_historical_read_and_export_do_not_upgrade_validation(self):
         saved = CloningConstruct.objects.create(
             name="Old record", creator=self.user, is_valid=True,
