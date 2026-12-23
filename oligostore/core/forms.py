@@ -238,22 +238,7 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         self.fields["left_enzyme"].choices = [("", "Select left enzyme")] + list(enzyme_choices)
         self.fields["right_enzyme"].choices = [("", "Select right enzyme")] + list(enzyme_choices)
         self.fields["selected_enzymes"].choices = list(enzyme_choices)
-        if self.is_bound:
-            self.fields["left_enzyme"].choices = _ensure_choice(
-                self.fields["left_enzyme"].choices,
-                self.data.get("left_enzyme"),
-            )
-            self.fields["right_enzyme"].choices = _ensure_choice(
-                self.fields["right_enzyme"].choices,
-                self.data.get("right_enzyme"),
-            )
-            selected_enzyme_values = self.data.getlist("selected_enzymes")
-            for selected_enzyme in selected_enzyme_values:
-                self.fields["selected_enzymes"].choices = _ensure_choice(
-                    self.fields["selected_enzymes"].choices,
-                    selected_enzyme,
-                )
-        elif not self.initial.get("selected_enzymes"):
+        if not self.is_bound and not self.initial.get("selected_enzymes"):
             self.initial["selected_enzymes"] = [
                 enzyme_name
                 for enzyme_name in (
@@ -283,7 +268,7 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         selected_left_enzyme = str(selected_left_enzyme or "").strip()
         selected_right_enzyme = str(selected_right_enzyme or "").strip()
         same_enzyme_name = selected_left_enzyme if selected_left_enzyme and selected_left_enzyme == selected_right_enzyme else None
-        if same_enzyme_name and user is not None and selected_vector_asset and selected_insert_asset:
+        if same_enzyme_name in dict(enzyme_choices) and user is not None and selected_vector_asset and selected_insert_asset:
             try:
                 vector_asset = resolve_asset_choice(user=user, choice=selected_vector_asset)
                 insert_asset = resolve_asset_choice(user=user, choice=selected_insert_asset)
@@ -323,6 +308,22 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         )
         self.fields["vector_fragment_index"].widget = forms.HiddenInput()
         self.fields["insert_fragment_index"].widget = forms.HiddenInput()
+
+    def clean(self):
+        data = super().clean()
+        if hasattr(self.data, "getlist") and any(
+            len(self.data.getlist(name)) > 1
+            for name in (*self.fields, "step", "preview_token")
+            if name != "selected_enzymes"
+        ):
+            raise forms.ValidationError("Conflicting form values. Reload the form and try again.", code="conflicting_values")
+        # Preserve source errors even when the source could not provide choices.
+        if self.errors and data.get("vector_asset"):
+            try:
+                resolve_asset_choice(user=self.user, choice=data["vector_asset"])
+            except ValueError as exc:
+                raise forms.ValidationError(str(exc), code="invalid_source") from exc
+        return data
 
     def _default_result_is_circular(self, selected_vector_asset):
         if not selected_vector_asset:

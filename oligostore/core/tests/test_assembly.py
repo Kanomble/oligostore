@@ -71,6 +71,19 @@ class UnsupportedPreviewTests(TestCase):
         self.assertContains(response, "Resolve the cloning validation messages")
         self.assertNotContains(response, "Save Construct")
 
+    def test_conflicting_scalar_inputs_and_unknown_strategy_are_visible_errors(self):
+        for overrides, message in (
+            ({"left_enzyme": ["BamHI", "EcoRI"]}, "Conflicting form values"),
+            ({"assembly_strategy": "unknown"}, "Select a valid choice"),
+            ({"selected_enzymes": ["unknown"]}, "Select a valid choice"),
+        ):
+            with self.subTest(overrides=overrides):
+                response = self.client.post(self.url, self.data | {"step": "preview"} | overrides)
+                self.assertContains(response, message)
+                self.assertIsNone(response.context["preview_data"])
+                self.assertNotContains(response, "data-cloning-save-form")
+        self.assertFalse(CloningConstruct.objects.exists())
+
     def test_historical_read_and_export_do_not_upgrade_validation(self):
         saved = CloningConstruct.objects.create(
             name="Old record", creator=self.user, is_valid=True,

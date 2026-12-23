@@ -85,6 +85,7 @@
                 <input type="hidden" name="step" value="preview">
                 {% for hidden in assembly_form.hidden_fields %}
                 {{ hidden }}
+                {% if hidden.errors %}<div role="alert" class="text-error">{{ hidden.label }} — {{ hidden.errors|join:", " }}</div>{% endif %}
                 {% endfor %}
                 {% if map_payload %}
                 {{ map_payload|json_script:"cloning-map-data" }}
@@ -261,11 +262,7 @@
                 {% for hidden in assembly_form.hidden_fields %}
                 {{ hidden }}
                 {% endfor %}
-                <input type="hidden" name="left_enzyme" value="{{ assembly_form.left_enzyme.value|default:'' }}">
-                <input type="hidden" name="right_enzyme" value="{{ assembly_form.right_enzyme.value|default:'' }}">
                 <input type="hidden" name="is_circular" value="{% if preview_data.is_circular %}1{% else %}0{% endif %}">
-                <input type="hidden" name="vector_fragment_index" value="{{ assembly_form.vector_fragment_index.value|default:'' }}">
-                <input type="hidden" name="insert_fragment_index" value="{{ assembly_form.insert_fragment_index.value|default:'' }}">
                 <button type="submit" class="btn btn-primary">Save Construct</button>
             </form>
             {% endif %}
