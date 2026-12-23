@@ -1,5 +1,4 @@
 from copy import deepcopy
-from hashlib import sha256
 from io import StringIO
 import re
 
@@ -8,9 +7,11 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 from django.core.files.base import ContentFile
+from django.db import transaction
 
 from ..models import CloningConstruct, PCRProduct, SequenceFeature, SequenceFile
 from .cloning import _load_template_records, _resolve_construct_asset, _reproduce_saved_construct
+from .construct_archive import verified_archive
 from .sequence_loader import load_sequences, resolve_sequence_format
 from .sequence_records import get_sequence_records
 
@@ -297,9 +298,9 @@ def _append_features(record, source_features, segments):
 
 
 def build_cloning_construct_record(construct):
-    snapshot = getattr(construct, "detail_display_snapshot", {}) or {}
-    if "review" in snapshot or "genbank" in snapshot:
-        return _read_archived_record(construct, snapshot)
+    record = verified_archive(construct)
+    if record is not None:
+        return record
 
     vector_asset = _resolve_construct_asset(
         source_type=construct.vector_source_type,
@@ -466,27 +467,6 @@ def build_cloning_construct_record(construct):
     return record
 
 
-def _read_archived_record(construct, snapshot):
-    try:
-        review = snapshot["review"]
-        result = review["result"]
-        content = snapshot["genbank"]
-        if review["version"] != 1 or sha256(content.encode()).hexdigest() != result["export_sha256"]:
-            raise ValueError
-        record = SeqIO.read(StringIO(content), "genbank")
-        if (
-            str(record.seq).upper() != construct.assembled_sequence
-            or sha256(construct.assembled_sequence.encode()).hexdigest() != result["sha256"]
-            or result["length"] != len(record)
-            or result["circular"] != construct.is_circular
-            or record.annotations.get("topology") != ("circular" if construct.is_circular else "linear")
-        ):
-            raise ValueError
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
-        raise ValueError("The archived result is incomplete or inconsistent. Export stopped.") from exc
-    return record
-
-
 def export_cloning_construct_genbank(construct):
     return export_cloning_construct_sequence(construct, SequenceFile.FILE_GENBANK)
 
@@ -531,12 +511,23 @@ def save_cloning_construct_sequence_file(*, construct, user, name, description="
     _validate_exported_sequence_content(content=content, file_type=file_type)
     extension = ".gb" if file_type == SequenceFile.FILE_GENBANK else ".fasta"
     file_name = f"{_build_sequence_file_name(name or construct.name)}{extension}"
-    sequence_file = SequenceFile.objects.create(
+    sequence_file = SequenceFile(
         name=str(name or construct.name).strip() or construct.name,
-        file=ContentFile(content.encode("utf-8"), name=file_name),
         file_type=file_type,
         uploaded_by=user,
         description=str(description or ""),
     )
-    sequence_file.users.add(user)
+    # Storage is outside the database transaction. Only clean up the exact
+    # name returned by storage for this write, including any collision suffix.
+    written = None
+    try:
+        with transaction.atomic():
+            sequence_file.file.save(file_name, ContentFile(content.encode("utf-8")), save=False)
+            written = sequence_file.file.name
+            sequence_file.save()
+            sequence_file.users.add(user)
+    except Exception:
+        if written:
+            sequence_file.file.storage.delete(written)
+        raise
     return sequence_file

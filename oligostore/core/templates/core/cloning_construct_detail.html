@@ -3,6 +3,14 @@
 
 {% block content %}
 <div class="max-w-5xl mx-auto space-y-8">
+    {% if archive_error %}
+    <h1 class="text-3xl font-bold">{{ construct.name }}</h1>
+    <div role="alert" class="alert alert-error">
+        <strong>Archive unavailable</strong>
+        <span>{{ archive_error }}</span>
+    </div>
+    <a href="{% url 'cloning_construct_list' %}" class="btn btn-ghost">Back to constructs</a>
+    {% else %}
     <div class="flex justify-between items-start gap-4">
         <div>
             <h1 class="text-3xl font-bold">{{ construct.name }}</h1>
@@ -192,5 +200,6 @@
             <pre class="mt-4 whitespace-pre-wrap break-all font-mono text-sm">{{ construct.assembled_sequence|default:"No assembled sequence was generated." }}</pre>
         </div>
     </div>
+    {% endif %}
 </div>
 {% endblock %}

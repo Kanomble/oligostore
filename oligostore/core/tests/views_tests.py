@@ -2478,7 +2478,7 @@ class CloningViewTests(TestCase):
         self.assertTrue(construct.is_valid)
         self.assertEqual(construct.assembled_sequence, "TTTGAATTCATGCGAATTCGGG")
         snapshot = construct.detail_display_snapshot["review"]
-        self.assertEqual(snapshot["version"], 1)
+        self.assertEqual(snapshot["version"], 2)
         self.assertEqual(snapshot["result"]["length"], construct.assembled_length)
         self.assertEqual([part["role"] for part in snapshot["sources"]], ["vector", "insert"])
         download_url = reverse("cloning_construct_download_genbank", args=[construct.pk])
@@ -2501,6 +2501,12 @@ class CloningViewTests(TestCase):
         self.assertEqual(denied.status_code, 200)
         self.assertNotContains(denied, "data-cloning-save-form")
         self.assertEqual(CloningConstruct.objects.count(), 1)
+        original_window = construct.detail_display_snapshot["junction_context_window"]
+        construct.detail_display_snapshot["junction_context_window"] += 1
+        construct.save()
+        self.assertEqual(self.client.get(download_url).status_code, 400)
+        self.assertContains(self.client.get(reverse("cloning_construct_detail", args=[construct.pk])), "Archive unavailable")
+        construct.detail_display_snapshot["junction_context_window"] = original_window
         construct.detail_display_snapshot["genbank"] += "changed"
         construct.save()
         self.assertEqual(self.client.get(download_url).status_code, 400)

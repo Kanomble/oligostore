@@ -10,6 +10,7 @@ from django.db import transaction
 
 from ..access import accessible_pcr_products, accessible_sequence_files
 from ..models import CloningConstruct
+from .construct_archive import ArchiveError, snapshot_checksum, verified_archive
 from .ownership import assign_creator, grant_user_access
 from .search_session import SearchUnavailable, search
 from .sequence_records import IUPAC_DNA_BASES, get_sequence_records
@@ -3069,17 +3070,27 @@ def _reproduce_saved_construct(construct, vector_asset, insert_asset):
 def build_cloning_construct_detail_display(
     construct: CloningConstruct,
 ) -> CloningConstructDetailDisplay:
+    display, _ = load_construct_detail(construct)
+    return display
+
+
+def load_construct_detail(construct):
+    """Return display data and the checked archive record, if present, in one read."""
     detail_display_snapshot = getattr(construct, "detail_display_snapshot", None)
+    record = verified_archive(construct)
     if detail_display_snapshot:
-        return _deserialize_detail_display(detail_display_snapshot)
+        try:
+            return _deserialize_detail_display(detail_display_snapshot), record
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ArchiveError() from exc
 
     try:
-        return _build_legacy_detail_display(construct)
+        return _build_legacy_detail_display(construct), None
     except SearchUnavailable as exc:
         return CloningConstructDetailDisplay(
             junction_context_window=CloningConstruct.JUNCTION_CONTEXT_WINDOW,
             source_errors=(str(exc),),
-        )
+        ), None
 
 
 def _build_legacy_detail_display(construct):
@@ -3203,6 +3214,7 @@ def prepare_cloning_construct(*, name: str, description: str, preview_data: Clon
         left_enzyme=preview_data.left_enzyme,
         right_enzyme=preview_data.right_enzyme,
         assembled_sequence=preview_data.assembled_sequence,
+        assembled_length=preview_data.assembled_length,
         is_circular=preview_data.is_circular,
         is_valid=preview_data.is_valid,
         validation_messages=list(preview_data.validation_messages),
@@ -3214,6 +3226,7 @@ def prepare_cloning_construct(*, name: str, description: str, preview_data: Clon
         "review": build_review(preview_data, content),
         "genbank": content,
     })
+    construct.detail_display_snapshot["snapshot_sha256"] = snapshot_checksum(construct.detail_display_snapshot)
     build_cloning_construct_record(construct)  # Verify the archive before persistence.
     return construct
 

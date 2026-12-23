@@ -19,6 +19,7 @@ from ..services.cloning import (
     build_cloning_assembly_visual_preview,
     build_pcr_product_asset_choice,
     build_cloning_construct_detail_display,
+    load_construct_detail,
     build_sequence_file_asset_choice,
     prepare_cloning_construct,
     preview_cloning_construct,
@@ -31,6 +32,7 @@ from ..services.cloning_exports import (
     save_cloning_construct_sequence_file,
 )
 from ..services.listing import apply_ordering, apply_search
+from ..services.construct_archive import ArchiveError
 from ..services.preview_revision import review_token
 from ..services.search_session import SearchUnavailable, search_session
 from ..services.sequence_records import extract_record_features
@@ -113,8 +115,7 @@ def _build_sequence_lines(sequence, *, line_length=60, group_length=10):
     return lines
 
 
-def _build_construct_linear_context(construct):
-    record = build_cloning_construct_record(construct)
+def _build_construct_linear_context(record):
     feature_rows = []
     for feature in extract_record_features(record):
         start = int(feature.get("start", 1))
@@ -147,17 +148,23 @@ def _build_construct_linear_context(construct):
 
 
 def _build_construct_detail_context(request, construct, *, save_sequence_file_form=None):
+    try:
+        detail_display = build_cloning_construct_detail_display(construct)
+    except ArchiveError as exc:
+        return {"construct": construct, "archive_error": str(exc)}
     return {
         "construct": construct,
-        "detail_display": build_cloning_construct_detail_display(construct),
+        "detail_display": detail_display,
         "can_delete": construct.creator_id == request.user.id,
         "save_sequence_file_form": save_sequence_file_form or _build_construct_sequence_file_form(construct),
     }
 
 
 def _build_construct_linear_page_context(request, construct, *, save_sequence_file_form=None):
-    detail_display = build_cloning_construct_detail_display(construct)
-    linear_context = _build_construct_linear_context(construct)
+    detail_display, record = load_construct_detail(construct)
+    if record is None:
+        record = build_cloning_construct_record(construct)
+    linear_context = _build_construct_linear_context(record)
     return {
         "construct": construct,
         "detail_display": detail_display,

@@ -32,7 +32,7 @@ def build_review(preview, genbank):
             **source_revision(asset, f"{asset.source_type}:{identifier}"),
         })
     return {
-        "version": 1,
+        "version": 2,
         "sources": sources,
         "plan": {
             "strategy": preview.assembly_strategy,
@@ -51,5 +51,5 @@ def build_review(preview, genbank):
 def review_token(construct, user):
     return signature("review", [
         user.pk, construct.name, construct.description, construct.validation_messages,
-        construct.detail_display_snapshot["review"],
+        construct.detail_display_snapshot["snapshot_sha256"],
     ])

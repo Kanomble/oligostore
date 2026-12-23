@@ -1,6 +1,13 @@
 import tempfile
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 from dataclasses import replace
+
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqRecord import SeqRecord
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -208,3 +215,110 @@ class UnsupportedPreviewTests(TestCase):
         saved.assembled_sequence = "AAAA"
         with self.assertRaisesRegex(ValueError, "could not be reproduced"):
             cloning_exports.build_cloning_construct_record(saved)
+
+
+class ArchiveIntegrityTests(TestCase):
+    def setUp(self):
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        self.enterContext(self.settings(MEDIA_ROOT=media.name))
+        self.media = Path(media.name)
+        self.user = User.objects.create_user(username="archive_owner")
+        self.client.force_login(self.user)
+        record = SeqRecord(Seq("AAAA"), id="example", description="")
+        record.annotations = {"molecule_type": "DNA", "topology": "linear"}
+        output = StringIO()
+        SeqIO.write(record, output, "genbank")
+        self.content = output.getvalue()
+        self.snapshot = {
+            "validation_version": 1,
+            "genbank": self.content,
+            "review": {
+                "version": 1,
+                "plan": {"strategy": "restriction_ligation", "left": "A", "right": "B"},
+                "sources": [
+                    {"role": role, "choice": f"template:{role}.gb", "record": role,
+                     "fragment": None, "name": role, "sha256": "0" * 64, "circular": False}
+                    for role in ("vector", "insert")
+                ],
+                "result": {
+                    "length": 4, "circular": False,
+                    "sha256": sha256(b"AAAA").hexdigest(),
+                    "export_sha256": sha256(self.content.encode()).hexdigest(),
+                },
+            },
+        }
+        self.saved = CloningConstruct.objects.create(
+            name="Example", creator=self.user, is_valid=True, assembled_sequence="AAAA",
+            vector_source_type="template", vector_template_name="vector.gb", vector_record_id="vector",
+            insert_source_type="template", insert_template_name="insert.gb", insert_record_id="insert",
+            assembly_strategy="restriction_ligation", left_enzyme="A", right_enzyme="B",
+            detail_display_snapshot=self.snapshot,
+        )
+        self.saved.users.add(self.user)
+        self.detail = reverse("cloning_construct_detail", args=[self.saved.pk])
+        self.download = reverse("cloning_construct_download_genbank", args=[self.saved.pk])
+        self.save = reverse("cloning_construct_save_sequence_file", args=[self.saved.pk])
+
+    def test_existing_archive_remains_readable_without_original_media(self):
+        self.assertContains(self.client.get(self.detail), "Source revisions")
+        with patch.object(SeqIO, "read", wraps=SeqIO.read) as parse:
+            linear = self.client.get(reverse("cloning_construct_linear_view", args=[self.saved.pk]))
+            self.assertEqual(linear.status_code, 200)
+            self.assertEqual(parse.call_count, 1)
+        self.assertEqual(self.client.get(self.download).content.decode(), self.content)
+        response = self.client.post(self.save, {"name": "Export", "file_type": "genbank"})
+        self.assertEqual(response.status_code, 302)
+        saved = SequenceFile.objects.get()
+        self.assertEqual(Path(saved.file.path).read_bytes(), self.content.encode())
+        self.assertTrue(saved.users.filter(pk=self.user.pk).exists())
+
+    def test_invalid_archive_payload_is_rejected_even_with_matching_checksum(self):
+        self.snapshot["genbank"] = "not a record"
+        self.snapshot["review"]["result"]["export_sha256"] = sha256(b"not a record").hexdigest()
+        self.saved.save()
+        self.assertContains(self.client.get(self.detail), "Archive unavailable")
+        self.assertEqual(self.client.get(self.download).status_code, 400)
+
+    def test_inconsistent_metadata_blocks_all_read_paths(self):
+        for change in (
+            {"left_enzyme": "changed"}, {"vector_record_id": "changed"},
+            {"insert_fragment_index": 1}, {"assembled_length": 100},
+        ):
+            with self.subTest(change=change):
+                CloningConstruct.objects.filter(pk=self.saved.pk).update(**change)
+                self.assertEqual(self.client.get(self.download).status_code, 400)
+                detail = self.client.get(self.detail)
+                self.assertContains(detail, "Archive unavailable")
+                self.assertNotContains(detail, "Save to Sequence File")
+                self.assertNotContains(detail, "Full Assembled Sequence")
+                self.assertNotContains(detail, "Download GenBank")
+                linear = reverse("cloning_construct_linear_view", args=[self.saved.pk])
+                self.assertRedirects(self.client.get(linear), self.detail)
+                response = self.client.post(self.save, {"name": "Export", "file_type": "genbank"})
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(SequenceFile.objects.exists())
+                self.saved.save()
+
+    def test_incomplete_archive_never_falls_back_to_live_data(self):
+        for missing in ("review", "genbank"):
+            with self.subTest(missing=missing), patch("core.services.cloning_exports._resolve_construct_asset") as resolve:
+                self.saved.detail_display_snapshot = {k: v for k, v in self.snapshot.items() if k != missing}
+                self.saved.save()
+                self.assertContains(self.client.get(self.detail), "Archive unavailable")
+                self.assertEqual(self.client.get(self.download).status_code, 400)
+                resolve.assert_not_called()
+
+    def test_export_access_failure_rolls_back_file_and_database_row(self):
+        original = self.media / "sequence_files" / "Export.gb"
+        original.parent.mkdir()
+        original.write_bytes(b"existing")
+        manager = SequenceFile.users.related_manager_cls
+        with patch.object(manager, "add", side_effect=RuntimeError("access write failed")):
+            with self.assertRaisesRegex(RuntimeError, "access write failed"):
+                cloning_exports.save_cloning_construct_sequence_file(
+                    construct=self.saved, user=self.user, name="Export",
+                )
+        self.assertFalse(SequenceFile.objects.exists())
+        self.assertEqual([path for path in self.media.rglob("*") if path.is_file()], [original])
+        self.assertEqual(original.read_bytes(), b"existing")
