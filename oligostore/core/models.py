@@ -469,11 +469,14 @@ class CloningConstruct(AccessControllModel):
     def is_unverified_legacy(self):
         # Older rows have no structured validation status. Only a recorded
         # positive check distinguishes them from the old full-insert fallback.
+        has_version = getattr(self, "_has_validation_version", None)
+        if has_version is None:
+            has_version = "validation_version" in self.detail_display_snapshot
         return (
             self.is_valid
             and self.assembly_strategy == self.STRATEGY_RESTRICTION_LIGATION
             and self.left_enzyme != self.right_enzyme
-            and "validation_version" not in self.detail_display_snapshot
+            and not has_version
             and not any(
                 "with generated-end compatibility (" in str(message)
                 for message in self.validation_messages

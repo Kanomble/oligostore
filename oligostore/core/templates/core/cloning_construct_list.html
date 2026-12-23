@@ -104,9 +104,13 @@
                                 <div class="text-sm opacity-60">{{ construct.get_assembly_strategy_display }}</div>
                             </td>
                             <td>
+                                {% if construct.has_archive and construct.is_valid %}
+                                <span class="badge badge-outline" title="Open the record to check archive integrity">Archived</span>
+                                {% else %}
                                 <div class="badge {% if construct.is_valid and not construct.is_unverified_legacy %}badge-success{% else %}badge-warning{% endif %}">
                                     {% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}
                                 </div>
+                                {% endif %}
                                 {% if not construct.is_valid %}
                                 <div class="mt-2">
                                     <a href="{% url 'cloning_construct_create' %}?review_construct={{ construct.id }}" class="btn btn-warning btn-outline btn-xs">Step Back</a>

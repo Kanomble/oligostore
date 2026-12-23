@@ -273,6 +273,23 @@ class ArchiveIntegrityTests(TestCase):
         self.assertEqual(Path(saved.file.path).read_bytes(), self.content.encode())
         self.assertTrue(saved.users.filter(pk=self.user.pk).exists())
 
+    def test_list_renders_archive_and_legacy_status_without_loading_large_fields(self):
+        legacy = CloningConstruct.objects.create(
+            name="Legacy", creator=self.user, is_valid=True, assembled_sequence="AAAA",
+            left_enzyme="A", right_enzyme="B", assembly_strategy="restriction_ligation",
+        )
+        legacy.users.add(self.user)
+        response = self.client.get(reverse("cloning_construct_list"))
+        self.assertContains(response, "Legacy unverified")
+        self.assertContains(response, "Archived")
+        rows = list(response.context["constructs"])
+        self.assertEqual(len(rows), 2)
+        with self.assertNumQueries(0):
+            self.assertEqual(sum(row.is_unverified_legacy for row in rows), 1)
+            for row in rows:
+                self.assertIn("assembled_sequence", row.get_deferred_fields())
+                self.assertIn("detail_display_snapshot", row.get_deferred_fields())
+
     def test_invalid_archive_payload_is_rejected_even_with_matching_checksum(self):
         self.snapshot["genbank"] = "not a record"
         self.snapshot["review"]["result"]["export_sha256"] = sha256(b"not a record").hexdigest()

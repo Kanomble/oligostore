@@ -41,13 +41,13 @@ order. A partial entry leaves the remaining acceptance criteria open.
 | --- | --- | --- |
 | A · P2-10 | Tracked migrations 0001–0005, direct dependency pins, default discovery and CI workflow. Six private-media cases are opt-in. | Hosted CI and a real existing-install upgrade remain unverified. |
 | B · P0-01 | The unsupported full-insert path returns a typed error and no product. The form rejects conflicting values. Invalid previews have no save action. Old sequences remain stored with conservative labeling. | Other incomplete evidence and ambiguous candidates remain in P0-03 and P0-05. |
-| C · P0-02 | Map overlays are separate from submitted state. The map no longer revalidates the plan. | Canonical topology and cut coordinates, origin handling, closure checks and search-error semantics remain open. |
+| C · P0-02 | Map overlays are separate from submitted state. The wizard reports backend failures as HTTP 503 with `search_unavailable` and discards partial results. A successful empty search stays distinct. | Canonical topology and cut coordinates, origin handling and closure checks remain open. |
 | C · P0-03 | Input guards reject empty or malformed data. | End representation, orientation and compatibility invariants remain open. |
 | C · P0-04 | Form choices use server-generated IDs bound to user, sources, role, pair and existing choice labels. Raw, stale and foreign choices fail. Map clicks inspect overlays only. | The existing server still offers explicit fragment options only for its previously supported mode. No multi-enzyme fragment engine or map-to-plan selection was added. |
 | C · P0-05 | Explicit form fields prevent overlay changes from silently editing the plan. | The underlying candidate search, implicit alternatives and orientation selection are unchanged. |
 | D · P0-06 | Archived exports preserve the original annotation output. | Reverse, clipped and wrapped feature projection remain uncorrected. Reproducibility does not establish feature accuracy. |
 | D · P1-07 | The existing display snapshot now includes a versioned review with source identities, checksums, topology, choices and result metadata. | Two source roles remain. No general ordered multi-part schema or new database columns. |
-| D · P1-08 | New saves require the reviewed token and current access. The archived export is checked on read. Tests cover stale sources, tampering, rollback and export after source edits. | Preview preparation still invokes existing validation and export code. Pre-archive records retain their historical read path. Source deletion rules remain unchanged. |
+| D · P1-08 | Detail, linear view, download and file save share archive checks. Version 2 includes a checksum over the display metadata and review. Version 1 remains readable. A failed file access grant rolls back the database row and removes only the newly written file. | Preview preparation still invokes existing validation and export code. Pre-archive records retain their historical read path. Source deletion rules remain unchanged. |
 | E · P1-09 | Unsupported strategies fail visibly at all three POST steps, with no default strategy fallback. | No Golden Gate design engine or workflow. The tested shared-engine prerequisite is unmet. |
 | F · P2-10 | Keyboard inspection, labeled controls, immediate stale state, bounded map display, duplicate-record rejection, configured template allowlist and documentation. | Full candidate limits, broad performance profiling, exhaustive browser coverage and the remaining module split are open. |
 
@@ -60,6 +60,11 @@ The README lists the commands and display limits.
 The inventory regression counted six full asset menu builds across two
 preview requests before the change, and zero afterward. Both requests still
 check the selected sources, including when a user loses access.
+
+The two-source preview regression measured 17 backend search calls before
+request-scoped reuse and two after it. Another request performs fresh calls.
+The list fetches archive presence and version flags without loading the complete
+snapshot or sequence. The linear view parses a stored record once.
 
 ## 1. Executive assessment
 

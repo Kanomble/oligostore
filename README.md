@@ -62,6 +62,10 @@ fragment options, use the form selectors and preview again after editing.
 Changing the plan clears dependent choices. The selection IDs are specific
 to the user, source content, role and available options.
 
+If the search backend fails, the wizard returns HTTP 503 with
+`search_unavailable` and discards partial results. Retry the request to run
+a fresh search. A completed search with no matches still shows an empty list.
+
 The save request must include the server-issued preview token. The server
 rechecks source access and compares the reviewed plan, source checksums and
 result with the current request. If the review is stale, run preview again.
@@ -71,8 +75,16 @@ choice IDs. Python callers of `create_cloning_construct` and
 New records keep the reviewed GenBank text in the existing JSON snapshot.
 The detail page shows the input and export checksums under **Source revisions
 and export**. Downloads, the linear view and saved sequence files use the
-archive. A damaged archive stops export. Existing foreign-key deletion rules
-still apply, so this snapshot is not a backup.
+archive. **Archived** in the list indicates that stored data is present.
+Opening or exporting a record checks its plan, source references, sequence,
+length, topology and export. Version 2 also checksums the display metadata.
+Version 1 remains readable without migration. Run preview again if a preview
+was open before this update.
+
+An inconsistent record shows **Archive unavailable** and cannot be exported.
+Restore the affected record from a known good backup. The checksums detect
+inconsistencies but do not authenticate database edits. Existing foreign-key
+deletion rules still apply. Keep independent backups.
 
 The interactive view limits each source to 100,000 bases and displays up to
 12 overlays and 500 markers per map. Excess markers hide the affected map

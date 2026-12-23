@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -263,6 +264,14 @@ def cloning_construct_list(request):
         "vector_pcr_product",
         "insert_sequence_file",
         "insert_pcr_product",
+    ).defer(
+        "assembled_sequence",
+        "detail_display_snapshot",
+        "vector_pcr_product__sequence",
+        "insert_pcr_product__sequence",
+    ).annotate(
+        _has_validation_version=Q(detail_display_snapshot__has_key="validation_version"),
+        has_archive=Q(detail_display_snapshot__has_any_keys=["genbank", "review", "snapshot_sha256"]),
     )
     q = request.GET.get("q")
     constructs = apply_search(
