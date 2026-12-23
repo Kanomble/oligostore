@@ -20,7 +20,7 @@ def analyze_primer(seq: str) -> dict:
 
     return {
         "gc_content": round(gc_content, 2),
-        "tm": round(primer3.calcTm(seq),2),
+        "tm": round(primer3.calc_tm(seq), 2),
         "hairpin_dg": round(hairpin.dg / 1000, 2),
         "self_dimer_dg": round(dimer.dg / 1000, 2),
         "hairpin":hairpin.structure_found,
@@ -28,8 +28,7 @@ def analyze_primer(seq: str) -> dict:
     }
 
 def analyze_cross_dimer(fwd, rev):
-    dimer = primer3.calcHeterodimer(fwd, rev)
-    return dimer
+    return primer3.calc_heterodimer(fwd, rev)
 
 def analyze_sequence(sequence: str, global_args: dict):
     primer3_input = {

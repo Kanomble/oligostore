@@ -151,7 +151,7 @@ class PrimerAnalysisTests(SimpleTestCase):
         dimer = SimpleNamespace(dg=-2500, structure_found=False)
         with mock.patch.object(primer_analysis.primer3, "calc_hairpin", return_value=hairpin), mock.patch.object(
             primer_analysis.primer3, "calc_homodimer", return_value=dimer
-        ), mock.patch.object(primer_analysis.primer3, "calcTm", return_value=60.1234):
+        ), mock.patch.object(primer_analysis.primer3, "calc_tm", return_value=60.1234):
             result = primer_analysis.analyze_primer("acgt")
         self.assertEqual(result["gc_content"], 0.5)
         self.assertEqual(result["tm"], 60.12)
@@ -162,7 +162,7 @@ class PrimerAnalysisTests(SimpleTestCase):
 
         with mock.patch.object(
             primer_analysis.primer3,
-            "calcHeterodimer",
+            "calc_heterodimer",
             return_value="hetero",
         ):
             self.assertEqual(
@@ -184,7 +184,7 @@ class PrimerAnalysisTests(SimpleTestCase):
             return_value=dimer,
         ) as dimer_mock, mock.patch.object(
             primer_analysis.primer3,
-            "calcTm",
+            "calc_tm",
             return_value=60.1234,
         ):
             primer_analysis.analyze_primer(long_seq)
