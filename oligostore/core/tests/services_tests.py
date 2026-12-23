@@ -336,7 +336,7 @@ class PrimerBindingTests(SimpleTestCase):
         with mock.patch.object(
             primer_binding,
             "load_sequences_from_sequence_file",
-            return_value=iter([record]),
+            side_effect=lambda _: iter([record]),
         ) as loader_mock:
             binding_hits = primer_binding.analyze_primer_binding("AAA", sequence_file)
             product_hits = primer_binding.analyze_primerpair_products(
@@ -345,10 +345,11 @@ class PrimerBindingTests(SimpleTestCase):
                 sequence_file=sequence_file,
             )
 
-        self.assertEqual(len(binding_hits), 1)
+        # The default scan returns hits on both strands, including partial matches.
+        self.assertEqual([hit.record_id for hit in binding_hits], [record.id] * 4)
         self.assertEqual(len(product_hits), 1)
-        self.assertEqual(loader_mock.call_count, 2)
-        loader_mock.assert_any_call(sequence_file)
+        self.assertEqual(product_hits[0].record_id, record.id)
+        self.assertEqual(loader_mock.call_args_list, [mock.call(sequence_file), mock.call(sequence_file)])
 
 
 class SequenceLoaderTests(SimpleTestCase):

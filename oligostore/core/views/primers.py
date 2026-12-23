@@ -1,7 +1,6 @@
 from io import BytesIO
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from openpyxl import Workbook
@@ -103,9 +102,6 @@ def primer_create(request):
 @login_required(login_url="login")
 def primer_delete(request, primer_id):
     primer = get_object_or_404(editable_primers(request.user), id=primer_id)
-    if primer.creator != request.user:
-        raise PermissionDenied("You are not the creator of this primer.")
-
     primer.delete()
     return redirect("primer_list")
 

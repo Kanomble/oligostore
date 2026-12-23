@@ -41,7 +41,8 @@ def _record_is_circular(record) -> bool:
 def _extract_product_sequence(sequence: str, start: int, end: int, *, is_circular: bool) -> str:
     if not sequence:
         return ""
-    if start <= end:
+    # Equal half-open boundaries represent a full turn on a circular record.
+    if start < end:
         return sequence[start:end]
     if not is_circular:
         return ""

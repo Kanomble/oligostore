@@ -1454,8 +1454,13 @@ class PrimerViewTests(TestCase):
             creator=self.other_user,
         )
         self.client.force_login(self.user)
-        response = self.client.get(reverse("primer_delete", args=[primer.id]))
-        self.assertEqual(response.status_code, 403)
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                if shared:
+                    primer.users.add(self.user)
+                response = self.client.get(reverse("primer_delete", args=[primer.id]))
+                self.assertEqual(response.status_code, 404)
+                self.assertTrue(Primer.objects.filter(pk=primer.pk, creator=self.other_user).exists())
 
 
 class PrimerPairViewTests(TestCase):

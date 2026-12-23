@@ -20,9 +20,16 @@ three pre-existing failures. The Node suite passed 7/7. The failing tests were
 `test_primer_delete_permission` (404 versus 403),
 `test_analyze_primerpair_products_allows_wraparound_product_on_circular_record`
 (0 versus 1) and `test_binding_services_use_sequence_file_loader_helper`
-(4 versus 1). The CI gate retains these assertions. In addition to the two
+(4 versus 1). In addition to the two
 template files, three service tests read private FASTA, GenBank or SnapGene
 files. Six tests total now require the explicit local media option in README.
+
+The primer follow-up resolved all three failures. The delete test now checks
+the owner-only lookup's 404 response and verifies the row survives. The loader
+mock returns a fresh iterator per call and checks the default scan results.
+Circular slicing now preserves a full turn at equal boundaries. Local verification
+passed all 173 Django cases with media enabled and all eight Node cases.
+Default Django discovery passed 167 cases and skipped the six media cases.
 
 ### Implementation follow-up by finding
 
@@ -32,7 +39,7 @@ order. A partial entry leaves the remaining acceptance criteria open.
 
 | Phase and finding | Work verified locally | Remaining scope |
 | --- | --- | --- |
-| A · P2-10 | Tracked migrations 0001–0005, direct dependency pins, default discovery and CI workflow. Six private-media cases are opt-in. | Hosted CI and a real existing-install upgrade remain unverified. Three baseline primer tests still fail. |
+| A · P2-10 | Tracked migrations 0001–0005, direct dependency pins, default discovery and CI workflow. Six private-media cases are opt-in. | Hosted CI and a real existing-install upgrade remain unverified. |
 | B · P0-01 | The unsupported full-insert path returns a typed error and no product. The form rejects conflicting values. Invalid previews have no save action. Old sequences remain stored with conservative labeling. | Other incomplete evidence and ambiguous candidates remain in P0-03 and P0-05. |
 | C · P0-02 | Map overlays are separate from submitted state. The map no longer revalidates the plan. | Canonical topology and cut coordinates, origin handling, closure checks and search-error semantics remain open. |
 | C · P0-03 | Input guards reject empty or malformed data. | End representation, orientation and compatibility invariants remain open. |
