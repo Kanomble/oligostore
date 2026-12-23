@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from enum import StrEnum
 import math
 from pathlib import Path
 from typing import Optional
@@ -11,7 +12,7 @@ from django.db import transaction
 from ..access import accessible_pcr_products, accessible_sequence_files
 from ..models import CloningConstruct
 from .ownership import assign_creator, grant_user_access
-from .sequence_records import get_sequence_records
+from .sequence_records import IUPAC_DNA_BASES, get_sequence_records
 from .sequence_loader import load_sequences
 
 
@@ -47,6 +48,12 @@ class ResolvedCloningAssets:
     insert_asset: ResolvedCloningAsset
 
 
+class ValidationDiagnostic(StrEnum):
+    MISSING_JUNCTION_EVIDENCE = "missing_junction_evidence"
+    INVALID_SEQUENCE = "invalid_sequence"
+    LEGACY_UNVERIFIED = "legacy_unverified"
+
+
 @dataclass(frozen=True)
 class CloningValidationResult:
     is_valid: bool
@@ -62,6 +69,7 @@ class CloningValidationResult:
     insert_fragment_segments: tuple[tuple[int, int], ...] = field(default_factory=tuple)
     vector_assembly_segments: tuple[tuple[int, int, int], ...] = field(default_factory=tuple)
     insert_assembly_segments: tuple[tuple[int, int, int], ...] = field(default_factory=tuple)
+    diagnostic: Optional[ValidationDiagnostic] = None
 
 
 @dataclass(frozen=True)
@@ -512,6 +520,11 @@ class CloningConstructPreview:
     vector_fragment_end: Optional[int] = None
     insert_fragment_start: Optional[int] = None
     insert_fragment_end: Optional[int] = None
+    diagnostic: Optional[ValidationDiagnostic] = None
+
+    @property
+    def unsupported(self):
+        return self.diagnostic == ValidationDiagnostic.MISSING_JUNCTION_EVIDENCE
 
 
 @dataclass(frozen=True)
@@ -2615,6 +2628,7 @@ def _validate_two_enzyme_ligation(
     right_enzyme,
     vector_is_circular: bool = False,
     insert_is_circular: bool = False,
+    historical_sequence: Optional[str] = None,
 ) -> CloningValidationResult:
     messages = []
     left_events = _cut_events_for_enzyme(
@@ -2722,17 +2736,24 @@ def _validate_two_enzyme_ligation(
             "Insert restriction sites were found, but no generated insert fragment has ends compatible with both vector junctions."
         )
 
-    assembled_sequence = (
-        vector_sequence[:left_cut]
-        + insert_sequence
-        + vector_sequence[right_cut:]
-    )
+    if not historical_sequence:
+        return CloningValidationResult(
+            is_valid=False,
+            diagnostic=ValidationDiagnostic.MISSING_JUNCTION_EVIDENCE,
+            validation_messages=("The insert lacks evidence needed to verify both junctions. Saving is blocked.",),
+        )
+    return _read_legacy_full_insert(vector_sequence, insert_sequence, left_cut, right_cut, historical_sequence)
+
+
+def _read_legacy_full_insert(vector_sequence, insert_sequence, left_cut, right_cut, historical_sequence):
+    """Recover display offsets only for an exact match to the stored sequence."""
+    if vector_sequence[:left_cut] + insert_sequence + vector_sequence[right_cut:] != historical_sequence:
+        return _invalid_cloning_result("The historical sequence could not be reproduced.")
     return CloningValidationResult(
-        is_valid=True,
-        validation_messages=(
-            "Construct assembled successfully using two-enzyme cloning. Insert has no generated restriction ends for compatibility checking; legacy full-insert mode was used.",
-        ),
-        assembled_sequence=assembled_sequence,
+        is_valid=False,
+        diagnostic=ValidationDiagnostic.LEGACY_UNVERIFIED,
+        validation_messages=("Legacy record with unverified junctions.",),
+        assembled_sequence=historical_sequence,
         insertion_start=left_cut,
         inserted_length=len(insert_sequence),
         vector_fragment_segments=_compact_source_segments(
@@ -2750,6 +2771,13 @@ def _validate_two_enzyme_ligation(
     )
 
 
+def _has_sequence_data(sequence):
+    if not isinstance(sequence, str) or not sequence.isascii():
+        return False
+    letters = set(sequence.upper())
+    return letters <= IUPAC_DNA_BASES.keys() and not letters.isdisjoint("ACGT")
+
+
 def _validate_restriction_ligation(
     vector_sequence: str,
     insert_sequence: str,
@@ -2759,7 +2787,15 @@ def _validate_restriction_ligation(
     insert_fragment_index: Optional[int] = None,
     vector_is_circular: bool = False,
     insert_is_circular: bool = False,
+    *,
+    historical_sequence: Optional[str] = None,
 ) -> CloningValidationResult:
+    if not _has_sequence_data(vector_sequence) or not _has_sequence_data(insert_sequence):
+        return CloningValidationResult(
+            is_valid=False,
+            diagnostic=ValidationDiagnostic.INVALID_SEQUENCE,
+            validation_messages=("Each source must use recognized sequence letters and include at least one A, C, G or T.",),
+        )
     left_enzyme = _get_enzyme_by_name(left_enzyme_name)
     right_enzyme = _get_enzyme_by_name(right_enzyme_name)
 
@@ -2807,6 +2843,7 @@ def _validate_restriction_ligation(
         right_enzyme=right_enzyme,
         vector_is_circular=vector_is_circular,
         insert_is_circular=insert_is_circular,
+        historical_sequence=historical_sequence,
     )
 
 
@@ -2845,6 +2882,7 @@ def preview_cloning_construct(
         insert_sequence=insert_asset.sequence,
     )
     validation_messages.extend(validation_result.validation_messages)
+    invalid_input = validation_result.diagnostic == ValidationDiagnostic.INVALID_SEQUENCE
     unique_enzyme_names = []
     for enzyme_name in (left_enzyme, right_enzyme):
         if enzyme_name and enzyme_name not in unique_enzyme_names:
@@ -2862,8 +2900,9 @@ def preview_cloning_construct(
         assembled_sequence=validation_result.assembled_sequence,
         assembled_length=len(validation_result.assembled_sequence or ""),
         is_valid=validation_result.is_valid,
+        diagnostic=validation_result.diagnostic,
         validation_messages=tuple(validation_messages),
-        cut_site_previews=tuple(
+        cut_site_previews=() if invalid_input else tuple(
             _build_cut_site_preview(
                 vector_sequence=vector_asset.sequence,
                 insert_sequence=insert_asset.sequence,
@@ -2871,7 +2910,7 @@ def preview_cloning_construct(
             )
             for enzyme_name in unique_enzyme_names
         ),
-        digest_sequence_views=_build_digest_sequence_views(
+        digest_sequence_views=() if invalid_input else _build_digest_sequence_views(
             vector_asset=vector_asset,
             insert_asset=insert_asset,
             left_enzyme_name=left_enzyme,
@@ -2901,6 +2940,7 @@ def _serialize_detail_display(
     detail_display: CloningConstructDetailDisplay,
 ) -> dict:
     return {
+        "validation_version": 1,
         "junction_context_window": detail_display.junction_context_window,
         "cut_site_previews": [
             {
@@ -2972,7 +3012,9 @@ def _build_detail_display_from_preview(
             vector_is_circular=preview_data.vector_asset.is_circular,
             insert_is_circular=preview_data.insert_asset.is_circular,
         )
-        if validation_result.is_valid and validation_result.insertion_start is not None:
+        if not validation_result.is_valid or validation_result.assembled_sequence != preview_data.assembled_sequence:
+            raise ValueError("Construct cannot be saved because restriction-ligation validation failed.")
+        if validation_result.insertion_start is not None:
             right_boundary = (
                 validation_result.insertion_start + validation_result.inserted_length
             )
@@ -2998,6 +3040,24 @@ def _build_detail_display_from_preview(
         junction_contexts=junction_contexts,
         source_errors=tuple(),
     )
+
+
+def _reproduce_saved_construct(construct, vector_asset, insert_asset):
+    """Read-only compatibility boundary. Never used by preview or save."""
+    result = _validate_restriction_ligation(
+        vector_asset.sequence, insert_asset.sequence, construct.left_enzyme, construct.right_enzyme,
+        vector_fragment_index=getattr(construct, "vector_fragment_index", None),
+        insert_fragment_index=getattr(construct, "insert_fragment_index", None),
+        vector_is_circular=vector_asset.is_circular,
+        insert_is_circular=insert_asset.is_circular,
+        historical_sequence=construct.assembled_sequence if construct.is_unverified_legacy else None,
+    )
+    if (
+        (result.is_valid or result.diagnostic == ValidationDiagnostic.LEGACY_UNVERIFIED)
+        and result.assembled_sequence == construct.assembled_sequence
+    ):
+        return result
+    return None
 
 
 def build_cloning_construct_detail_display(
@@ -3059,17 +3119,8 @@ def build_cloning_construct_detail_display(
         construct.assembly_strategy == CloningConstruct.STRATEGY_RESTRICTION_LIGATION
         and construct.assembled_sequence
     ):
-        validation_result = _validate_restriction_ligation(
-            vector_asset.sequence,
-            insert_asset.sequence,
-            construct.left_enzyme,
-            construct.right_enzyme,
-            vector_fragment_index=getattr(construct, "vector_fragment_index", None),
-            insert_fragment_index=getattr(construct, "insert_fragment_index", None),
-            vector_is_circular=vector_asset.is_circular,
-            insert_is_circular=insert_asset.is_circular,
-        )
-        if validation_result.is_valid and validation_result.insertion_start is not None:
+        validation_result = _reproduce_saved_construct(construct, vector_asset, insert_asset)
+        if validation_result is not None and validation_result.insertion_start is not None:
             right_boundary = (
                 validation_result.insertion_start + validation_result.inserted_length
             )
@@ -3098,7 +3149,12 @@ def build_cloning_construct_detail_display(
 
 
 def save_cloning_construct(*, name: str, description: str, preview_data: CloningConstructPreview, user):
-    if not preview_data.is_valid:
+    if (
+        preview_data.assembly_strategy != CloningConstruct.STRATEGY_RESTRICTION_LIGATION
+        or not preview_data.is_valid
+        or not preview_data.assembled_sequence
+        or preview_data.diagnostic is not None
+    ):
         raise ValueError("Construct cannot be saved because restriction-ligation validation failed.")
     with transaction.atomic():
         detail_display = _build_detail_display_from_preview(preview_data)

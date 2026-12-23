@@ -104,8 +104,8 @@
                                 <div class="text-sm opacity-60">{{ construct.get_assembly_strategy_display }}</div>
                             </td>
                             <td>
-                                <div class="badge {% if construct.is_valid %}badge-success{% else %}badge-warning{% endif %}">
-                                    {% if construct.is_valid %}Valid{% else %}Needs review{% endif %}
+                                <div class="badge {% if construct.is_valid and not construct.is_unverified_legacy %}badge-success{% else %}badge-warning{% endif %}">
+                                    {% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}
                                 </div>
                                 {% if not construct.is_valid %}
                                 <div class="mt-2">

@@ -1437,7 +1437,7 @@ class CloningServiceTests(SimpleTestCase):
             is_circular=False,
         )
 
-        self.assertTrue(preview_data.is_valid)
+        self.assertFalse(preview_data.is_valid)
         self.assertTrue(preview_data.is_circular)
         self.assertFalse(linear_preview_data.is_circular)
 
@@ -1706,6 +1706,7 @@ class CloningServiceTests(SimpleTestCase):
         )
         construct = SimpleNamespace(
             name="Circular Construct",
+            is_unverified_legacy=True,
             description="",
             vector_source_type="pcr_product",
             vector_sequence_file=None,
@@ -1795,6 +1796,7 @@ class CloningServiceTests(SimpleTestCase):
         )
         construct = SimpleNamespace(
             name="LvL25 leader DR metH spacer DR",
+            is_unverified_legacy=False,
             description="Feature-rich circular construct",
             vector_source_type="sequence_file",
             vector_sequence_file=None,
@@ -1875,6 +1877,7 @@ class CloningServiceTests(SimpleTestCase):
 
     def test_build_cloning_construct_detail_display_returns_read_model(self):
         construct = SimpleNamespace(
+            is_unverified_legacy=True,
             vector_source_type="sequence_file",
             vector_sequence_file="vector-file",
             vector_pcr_product=None,
@@ -1927,7 +1930,7 @@ class CloningServiceTests(SimpleTestCase):
                  ],
              ), \
              mock.patch.object(cloning, "_get_enzyme_by_name", side_effect=["eco", "bam"]), \
-             mock.patch.object(cloning, "_find_cut_positions", side_effect=[[1], [9], [], []]):
+             mock.patch.object(cloning, "_find_cut_positions", side_effect=[[1], [12], [], []]):
             detail_display = cloning.build_cloning_construct_detail_display(construct)
 
         self.assertEqual(detail_display.junction_context_window, 12)

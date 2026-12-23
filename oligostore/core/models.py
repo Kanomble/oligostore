@@ -466,6 +466,21 @@ class CloningConstruct(AccessControllModel):
         return self.name
 
     @property
+    def is_unverified_legacy(self):
+        # Older rows have no structured validation status. Only a recorded
+        # positive check distinguishes them from the old full-insert fallback.
+        return (
+            self.is_valid
+            and self.assembly_strategy == self.STRATEGY_RESTRICTION_LIGATION
+            and self.left_enzyme != self.right_enzyme
+            and "validation_version" not in self.detail_display_snapshot
+            and not any(
+                "with generated-end compatibility (" in str(message)
+                for message in self.validation_messages
+            )
+        )
+
+    @property
     def vector_name(self):
         if self.vector_template_name:
             return Path(self.vector_template_name).stem

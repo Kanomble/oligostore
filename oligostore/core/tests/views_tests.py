@@ -1827,7 +1827,7 @@ class CloningViewTests(TestCase):
         self.assertContains(response, "Vector Source")
         self.assertContains(response, "Insert Product")
 
-    def test_cloning_construct_create_and_detail(self):
+    def test_implicit_save_rejects_unverified_product(self):
         vector = SequenceFile.objects.create(
             name="Vector Backbone",
             file=SimpleUploadedFile("vector_backbone.fasta", b">vec1\nGAATTCACCCCGGATCC"),
@@ -1867,20 +1867,23 @@ class CloningViewTests(TestCase):
             },
         )
 
-        construct = CloningConstruct.objects.get(name="Construct One")
-        self.assertRedirects(
-            response,
-            reverse("cloning_construct_detail", args=[construct.id]),
+        self.assertContains(response, "Unsupported")
+        self.assertFalse(CloningConstruct.objects.exists())
+
+    def _historical_annotated_construct(self, name, vector, insert):
+        # Pre-policy rows are only fixtures for reading and exporting saved data.
+        construct = CloningConstruct.objects.create(
+            name=name, creator=self.user, is_valid=True,
+            vector_source_type=CloningConstruct.SOURCE_SEQUENCE_FILE,
+            vector_sequence_file=vector, vector_record_id="vec1",
+            insert_source_type=CloningConstruct.SOURCE_SEQUENCE_FILE,
+            insert_sequence_file=insert, insert_record_id="ins1",
+            assembly_strategy=CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
+            left_enzyme="EcoRI", right_enzyme="BamHI",
+            assembled_sequence="TTTTGATGCATGCGATCCAAAA",
         )
-        self.assertTrue(construct.is_valid)
-        self.assertTrue(construct.is_circular)
-        self.assertEqual(construct.assembled_sequence, "GATGCATGCGATCC")
-        self.assertEqual(construct.vector_sequence_file, vector)
-        self.assertEqual(construct.insert_pcr_product, insert)
-        detail_response = self.client.get(reverse("cloning_construct_detail", args=[construct.id]))
-        self.assertContains(detail_response, "Circular")
-        download_response = self.client.get(reverse("cloning_construct_download_genbank", args=[construct.id]))
-        self.assertContains(download_response, "circular")
+        construct.users.add(self.user)
+        return construct
 
     def test_cloning_construct_detail_shows_cut_site_summary_and_junction_context(self):
         vector = SequenceFile.objects.create(
@@ -2064,24 +2067,7 @@ class CloningViewTests(TestCase):
             created_by=self.user,
         )
 
-        response = self.client.post(
-            reverse("cloning_construct_create"),
-            {
-                "name": "Cloning TEST Spa ce",
-                "description": "Construct with annotations",
-                "vector_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{vector.id}:vec1",
-                "insert_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{insert_source.id}:ins1",
-                "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
-                "left_enzyme": "EcoRI",
-                "right_enzyme": "BamHI",
-            },
-        )
-
-        construct = CloningConstruct.objects.get(name="Cloning TEST Spa ce")
-        self.assertRedirects(
-            response,
-            reverse("cloning_construct_detail", args=[construct.id]),
-        )
+        construct = self._historical_annotated_construct("Cloning TEST Spa ce", vector, insert_source)
 
         download_response = self.client.get(
             reverse("cloning_construct_download_genbank", args=[construct.id])
@@ -2137,24 +2123,7 @@ class CloningViewTests(TestCase):
         )
         insert_source.users.add(self.user)
 
-        response = self.client.post(
-            reverse("cloning_construct_create"),
-            {
-                "name": "Save Sequence Construct",
-                "description": "Construct saved as sequence file",
-                "vector_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{vector.id}:vec1",
-                "insert_asset": f"{CloningConstruct.SOURCE_SEQUENCE_FILE}:{insert_source.id}:ins1",
-                "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
-                "left_enzyme": "EcoRI",
-                "right_enzyme": "BamHI",
-            },
-        )
-
-        construct = CloningConstruct.objects.get(name="Save Sequence Construct")
-        self.assertRedirects(
-            response,
-            reverse("cloning_construct_detail", args=[construct.id]),
-        )
+        construct = self._historical_annotated_construct("Save Sequence Construct", vector, insert_source)
 
         detail_response = self.client.get(reverse("cloning_construct_detail", args=[construct.id]))
         self.assertEqual(detail_response.status_code, 200)
@@ -2753,6 +2722,7 @@ class CloningViewTests(TestCase):
         preview_data = preview_response.context["preview_data"]
         self.assertIsNotNone(preview_data)
         self.assertTrue(preview_data.is_valid)
+        self.assertContains(preview_response, "Save Construct")
         self.assertContains(preview_response, "Selected Fragments")
         self.assertContains(preview_response, f"Vector fragment {vector_fragments[-1][0]}")
         self.assertContains(preview_response, f"Insert fragment {insert_fragments[0][0]}")
@@ -2774,6 +2744,8 @@ class CloningViewTests(TestCase):
         )
 
         construct = CloningConstruct.objects.get(name="EcoRI Construct")
+        self.assertEqual(construct.detail_display_snapshot["validation_version"], 1)
+        self.assertEqual(construct.assembled_sequence, preview_data.assembled_sequence)
         self.assertRedirects(save_response, reverse("cloning_construct_detail", args=[construct.id]))
         self.assertTrue(construct.is_valid)
         self.assertEqual(construct.left_enzyme, "EcoRI")
@@ -2889,8 +2861,9 @@ class CloningViewTests(TestCase):
         self.assertContains(step_two, "Preview")
         self.assertContains(step_two, "Cut Site Preview")
         self.assertContains(step_two, "Assembled Length")
-        self.assertContains(step_two, "Save Construct")
-        self.assertEqual(step_two.context["preview_data"].assembled_length, 14)
+        self.assertNotContains(step_two, "Save Construct")
+        self.assertContains(step_two, "Unsupported")
+        self.assertEqual(step_two.context["preview_data"].assembled_length, 0)
 
     def test_cloning_construct_map_overlay_updates_without_strategy_enzymes(self):
         vector = SequenceFile.objects.create(

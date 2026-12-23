@@ -170,12 +170,12 @@
                             {% if preview_data.is_valid %}
                             The selected assets and enzymes produce a valid assembled sequence.
                             {% else %}
-                            The assembly was generated, but one or more validation checks need review before using this construct.
+                            Validation did not pass. Review the messages below before trying again.
                             {% endif %}
                         </div>
                     </div>
                     <span class="badge {% if preview_data.is_valid %}badge-success{% else %}badge-warning{% endif %}">
-                        {% if preview_data.is_valid %}Valid{% else %}Needs review{% endif %}
+                        {% if preview_data.is_valid %}Valid{% elif preview_data.unsupported %}Unsupported{% else %}Needs review{% endif %}
                     </span>
                 </div>
             </div>
@@ -254,6 +254,7 @@
                 <pre class="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-base-100 border border-base-300 p-4 font-mono text-sm">{{ preview_data.assembled_sequence|default:"No assembled sequence was generated." }}</pre>
             </div>
 
+            {% if preview_data.is_valid %}
             <form method="POST" class="mt-6" data-cloning-save-form>
                 {% csrf_token %}
                 <input type="hidden" name="step" value="save">
@@ -267,6 +268,7 @@
                 <input type="hidden" name="insert_fragment_index" value="{{ assembly_form.insert_fragment_index.value|default:'' }}">
                 <button type="submit" class="btn btn-primary">Save Construct</button>
             </form>
+            {% endif %}
             </div>
             {% endif %}
             {% endif %}

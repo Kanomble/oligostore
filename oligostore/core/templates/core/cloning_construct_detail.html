@@ -40,7 +40,7 @@
         <div class="card bg-base-100 shadow">
             <div class="card-body">
                 <div class="text-sm opacity-60">Status</div>
-                <div class="font-semibold">{% if construct.is_valid %}Valid{% else %}Needs review{% endif %}</div>
+                <div class="font-semibold">{% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}</div>
                 {% if not construct.is_valid %}
                 <a href="{% url 'cloning_construct_create' %}?review_construct={{ construct.id }}" class="btn btn-warning btn-outline btn-sm mt-3">Step Back</a>
                 {% endif %}
@@ -126,11 +126,15 @@
         <div class="card-body">
             <h2 class="card-title">Validation</h2>
             <ul class="list-disc pl-6 space-y-2">
+                {% if construct.is_unverified_legacy %}
+                <li>This historical sequence is preserved. Its junctions were not verified.</li>
+                {% else %}
                 {% for message in construct.validation_messages %}
                 <li>{{ message }}</li>
                 {% empty %}
                 <li>No validation messages.</li>
                 {% endfor %}
+                {% endif %}
                 {% for message in detail_display.source_errors %}
                 <li>{{ message }}</li>
                 {% endfor %}

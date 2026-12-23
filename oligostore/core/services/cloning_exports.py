@@ -9,7 +9,7 @@ from Bio.SeqRecord import SeqRecord
 from django.core.files.base import ContentFile
 
 from ..models import CloningConstruct, PCRProduct, SequenceFeature, SequenceFile
-from .cloning import _load_template_records, _resolve_construct_asset, _validate_restriction_ligation
+from .cloning import _load_template_records, _resolve_construct_asset, _reproduce_saved_construct
 from .sequence_loader import load_sequences, resolve_sequence_format
 from .sequence_records import get_sequence_records
 
@@ -312,17 +312,8 @@ def build_cloning_construct_record(construct):
         record_id=construct.insert_record_id,
         label="Insert",
     )
-    validation_result = _validate_restriction_ligation(
-        vector_asset.sequence,
-        insert_asset.sequence,
-        construct.left_enzyme,
-        construct.right_enzyme,
-        vector_fragment_index=construct.vector_fragment_index,
-        insert_fragment_index=construct.insert_fragment_index,
-        vector_is_circular=vector_asset.is_circular,
-        insert_is_circular=insert_asset.is_circular,
-    )
-    if not validation_result.is_valid or validation_result.assembled_sequence != construct.assembled_sequence:
+    validation_result = _reproduce_saved_construct(construct, vector_asset, insert_asset)
+    if validation_result is None:
         raise ValueError("Construct cannot be exported because the assembled sequence could not be reproduced.")
 
     vector_bundle = _build_asset_bundle(vector_asset)
@@ -343,6 +334,9 @@ def build_cloning_construct_record(construct):
         f"Restriction ligation construct assembled from {construct.vector_asset_label} and "
         f"{construct.insert_asset_label} using {construct.left_enzyme}/{construct.right_enzyme}."
     )
+
+    if construct.is_unverified_legacy:
+        record.annotations["comment"] += " Legacy record with unverified junctions."
 
     vector_features = vector_bundle["features"]
     insert_features = insert_bundle["features"]

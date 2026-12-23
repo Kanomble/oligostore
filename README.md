@@ -53,6 +53,20 @@ of the database before upgrading. Do not reset the database or blindly fake migr
 
 Open `http://localhost:8000`.
 
+## Construct validation and historical data
+
+New two-enzyme previews without junction evidence show **Unsupported**, return
+no sequence and cannot be saved. The server checks the request even when the
+save form is bypassed. A passing preview only describes the software checks.
+
+New saves record a validation version in the existing display snapshot. For
+older two-enzyme records marked valid, the list and detail pages show **Legacy
+unverified** unless the saved messages document a generated-end check. This
+conservative rule may flag records with incomplete history. Stored sequences,
+messages and flags remain unchanged. Historical export still needs accessible
+source data and exact sequence reproduction. It labels unverified records in
+the GenBank comment.
+
 ## Tests
 
 Use the development stack with a PostgreSQL role allowed to create a disposable
