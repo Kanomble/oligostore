@@ -14,8 +14,8 @@
 
     <div class="mt-4 grid gap-3 md:grid-cols-2">
         <div class="rounded-lg border border-base-300 bg-base-100 p-3">
-            <div class="text-xs uppercase opacity-60">Selected enzymes</div>
-            <div class="mt-2 flex flex-wrap gap-2">
+            <div class="text-xs uppercase opacity-60">Selected enzymes on map</div>
+            <div class="mt-2 flex flex-wrap gap-2" data-overlay-summary>
                 {% for summary in visual_preview.enzyme_summaries %}
                 <span class="assembly-enzyme-chip {% if not summary.has_any_cut %}is-empty{% endif %}">
                     <strong>{{ summary.enzyme_name }}</strong>
@@ -31,7 +31,7 @@
         <div class="rounded-lg border border-base-300 bg-base-100 p-3">
             <div class="text-xs uppercase opacity-60">Selected fragments</div>
             <div class="mt-1 text-sm" data-cloning-selected-fragment-summary>
-                Select vector and insert fragments from the map.
+                Map regions are for inspection only. Submitted choices appear in the form.
             </div>
         </div>
     </div>

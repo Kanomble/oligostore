@@ -29,68 +29,37 @@ test("createState stores restriction-ligation form selections", () => {
   assert.equal(state.insertFragmentIndex, "1");
 });
 
-test("enzyme map clicks update selection state without side effects", () => {
-  const firstClick = selection.applyEnzymeClick(selection.createState({}), "EcoRI");
-  assert.equal(firstClick.state.leftEnzyme, "EcoRI");
-  assert.equal(firstClick.state.rightEnzyme, "EcoRI");
-
-  const secondClick = selection.applyEnzymeClick(firstClick.state, "BamHI");
-  assert.equal(secondClick.state.leftEnzyme, "EcoRI");
-  assert.equal(secondClick.state.rightEnzyme, "BamHI");
-  assert.match(secondClick.message, /locally/i);
-
-  const clearRight = selection.applyEnzymeClick(
-    selection.createState({ leftEnzyme: "EcoRI", rightEnzyme: "EcoRI" }),
-    "EcoRI"
-  );
-  assert.equal(clearRight.state.leftEnzyme, "EcoRI");
-  assert.equal(clearRight.state.rightEnzyme, "");
+test("overlays never derive a plan, including when cleared", () => {
+  const state = selection.setSelectedEnzymes({}, ["A", "B"]);
+  assert.equal(state.leftEnzyme, "");
+  assert.equal(state.rightEnzyme, "");
+  assert.deepEqual(selection.setSelectedEnzymes(state, []).selectedEnzymes, []);
 });
 
-test("fragment toggles accept Django field names", () => {
-  const initial = selection.createState({ vectorFragmentIndex: "1" });
-  const cleared = selection.toggleFragment(initial, "vector_fragment_index", "1");
-  assert.equal(cleared.vectorFragmentIndex, "");
-
-  const selected = selection.toggleFragment(cleared, "insert_fragment_index", "3");
-  assert.equal(selected.insertFragmentIndex, "3");
+test("overlay edits leave preview and signed choices current", () => {
+  const state = selection.createState({ leftEnzyme: "A", rightEnzyme: "B", vectorFragmentIndex: "issued" });
+  const changed = selection.setSelectedEnzymes(state, ["C", "D"]);
+  assert.equal(selection.selectionKey(changed), selection.selectionKey(state));
+  assert.equal(changed.vectorFragmentIndex, "issued");
+  assert.deepEqual(selection.setSelectedEnzymes(changed, []).selectedEnzymes, []);
 });
 
-test("authoritative selection key includes selected enzyme changes", () => {
-  const base = selection.createState({
-    vectorAsset: "sequence_file:1:vec1",
-    insertAsset: "sequence_file:2:ins1",
-    assemblyStrategy: "restriction_ligation",
-    leftEnzyme: "EcoRI",
-    rightEnzyme: "BamHI",
-  });
-  const overlayOnly = selection.setSelectedEnzymes(base, ["EcoRI", "BamHI", "BbsI"]);
-
-  assert.notEqual(selection.selectionKey(base), selection.selectionKey(overlayOnly));
-  assert.notEqual(
-    selection.selectionKey(base),
-    selection.selectionKey(selection.setField(base, "right_enzyme", "BbsI"))
-  );
+test("changing plan inputs clears both signed choices", () => {
+  const initial = selection.createState({ vectorFragmentIndex: "one", insertFragmentIndex: "two" });
+  for (const field of ["left_enzyme", "right_enzyme", "vectorAsset", "insertAsset", "assemblyStrategy"]) {
+    const next = selection.setField(initial, field, "changed");
+    assert.equal(next.vectorFragmentIndex, "");
+    assert.equal(next.insertFragmentIndex, "");
+    assert.notEqual(selection.selectionKey(initial), selection.selectionKey(next));
+  }
 });
 
-test("selected enzyme changes derive backend enzyme pair and clear stale fragments", () => {
-  const state = selection.setSelectedEnzymes(
-    selection.createState({
-      leftEnzyme: "EcoRI",
-      rightEnzyme: "EcoRI",
-      vectorFragmentIndex: "2",
-      insertFragmentIndex: "1",
-    }),
-    ["BsaI"]
-  );
-
-  assert.equal(state.leftEnzyme, "BsaI");
-  assert.equal(state.rightEnzyme, "BsaI");
-  assert.deepEqual(state.selectedEnzymes, ["BsaI"]);
-  assert.equal(state.vectorFragmentIndex, "");
-  assert.equal(state.insertFragmentIndex, "");
+test("topology and fragment edits invalidate the reviewed preview", () => {
+  const state = selection.createState({ isCircular: "0" });
+  for (const field of ["is_circular", "vector_fragment_index", "insert_fragment_index"]) {
+    assert.notEqual(selection.selectionKey(state), selection.selectionKey(selection.setField(state, field, "1")));
+  }
 });
-
 test("preview interaction script does not programmatically submit on selection changes", () => {
   const source = fs.readFileSync(
     path.join(__dirname, "cloning_assembly_preview.js"),

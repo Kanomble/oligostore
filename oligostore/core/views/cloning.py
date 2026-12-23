@@ -68,11 +68,7 @@ def _build_construct_asset_form_values(construct):
         "left_enzyme": construct.left_enzyme,
         "right_enzyme": construct.right_enzyme,
         "is_circular": "1" if getattr(construct, "is_circular", False) else "0",
-        "selected_enzymes": [
-            enzyme_name
-            for enzyme_name in (construct.left_enzyme, construct.right_enzyme)
-            if enzyme_name
-        ],
+        "selected_enzymes": [],
         "vector_fragment_index": "" if construct.vector_fragment_index is None else str(construct.vector_fragment_index),
         "insert_fragment_index": "" if construct.insert_fragment_index is None else str(construct.insert_fragment_index),
     }
@@ -189,16 +185,11 @@ def _form_field_values(form, field_name):
 def _build_assembly_visual_preview(assembly_form, assets):
     if assembly_form is None or assets is None:
         return None
-    selected_left_enzyme = _form_field_value(assembly_form, "left_enzyme")
-    selected_right_enzyme = _form_field_value(assembly_form, "right_enzyme")
+    # Display overlays must never select or revalidate a submitted plan.
     return build_cloning_assembly_visual_preview(
         vector_asset=assets.vector_asset,
         insert_asset=assets.insert_asset,
-        selected_left_enzyme=selected_left_enzyme,
-        selected_right_enzyme=selected_right_enzyme,
         map_enzyme_names=_form_field_values(assembly_form, "selected_enzymes"),
-        vector_fragment_index=_form_field_value(assembly_form, "vector_fragment_index"),
-        insert_fragment_index=_form_field_value(assembly_form, "insert_fragment_index"),
     )
 
 

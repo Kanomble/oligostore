@@ -17,7 +17,7 @@
     <div class="card bg-base-100 shadow-xl">
         <div class="card-body">
             <div class="alert alert-info text-sm mb-4">
-                Choose a specific sequence-file record, template record, or PCR product for each asset. Sequence files and templates must parse successfully, multi-record files require explicit record selection, and restriction-ligation uses the map to choose enzymes and digest fragments before Preview Assembly runs validation.
+                Choose an exact record for each asset. Use the form to set the plan and the map to inspect overlays. Run Preview Assembly to refresh available choices after changing the plan.
             </div>
             {% if review_construct %}
             <div class="alert alert-warning text-sm mb-4">
@@ -51,7 +51,7 @@
                 <input type="hidden" name="step" value="assets">
                 {% for field in asset_form %}
                 <div class="form-control">
-                    <label class="label"><span class="label-text font-semibold">{{ field.label }}</span></label>
+                    <label for="{{ field.id_for_label }}" class="label"><span class="label-text font-semibold">{{ field.label }}</span></label>
                     {{ field }}
                     {% if field.help_text %}<div class="text-xs opacity-70 mt-2">{{ field.help_text }}</div>{% endif %}
                     {% if field.errors %}<div class="text-error text-sm mt-2">{{ field.errors|join:", " }}</div>{% endif %}
@@ -109,7 +109,7 @@
                         <table class="assembly-enzyme-table" data-cloning-enzyme-table>
                             <thead>
                                 <tr>
-                                    <th>Use</th>
+                                    <th>Show</th>
                                     <th>Enzyme</th>
                                     <th>Vector cuts</th>
                                     <th>Insert cuts</th>
@@ -144,7 +144,7 @@
                 </section>
                 {% else %}
                 <div class="form-control">
-                    <label class="label"><span class="label-text font-semibold">{{ field.label }}</span></label>
+                    <label for="{{ field.id_for_label }}" class="label"><span class="label-text font-semibold">{{ field.label }}</span></label>
                     {{ field }}
                     {% if field.help_text %}<div class="text-xs opacity-70 mt-2">{{ field.help_text }}</div>{% endif %}
                     {% if field.errors %}<div class="text-error text-sm mt-2">{{ field.errors|join:", " }}</div>{% endif %}
@@ -161,6 +161,7 @@
             </form>
 
             {% if preview_data %}
+            <p role="status" class="alert alert-warning" data-preview-stale hidden>Choices changed. Run preview again.</p>
             <div data-cloning-authoritative-preview>
             <div class="divider">Preview</div>
             <div class="rounded-xl border {% if preview_data.is_valid %}border-success/40 bg-success/10{% else %}border-warning/50 bg-warning/10{% endif %} p-4 mb-6">
@@ -259,8 +260,8 @@
             <form method="POST" class="mt-6" data-cloning-save-form>
                 {% csrf_token %}
                 <input type="hidden" name="step" value="save">
-                {% for hidden in assembly_form.hidden_fields %}
-                {{ hidden }}
+                {% for field in assembly_form %}
+                {% if field.name != "selected_enzymes" and field.name != "is_circular" %}{{ field.as_hidden }}{% endif %}
                 {% endfor %}
                 <input type="hidden" name="is_circular" value="{% if preview_data.is_circular %}1{% else %}0{% endif %}">
                 <button type="submit" class="btn btn-primary">Save Construct</button>

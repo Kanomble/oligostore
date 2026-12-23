@@ -84,6 +84,22 @@ class UnsupportedPreviewTests(TestCase):
                 self.assertNotContains(response, "data-cloning-save-form")
         self.assertFalse(CloningConstruct.objects.exists())
 
+    def test_choice_is_bound_to_source_and_role(self):
+        data = self.data | {"step": "preview", "right_enzyme": self.data["left_enzyme"]}
+        response = self.client.post(self.url, data)
+        field = response.context["assembly_form"].fields["vector_fragment_index"]
+        key = next(iter(field.indices))
+        other = self.upload("other", "GAATTCACCCCGGATCC")
+        for overrides in (
+            {"vector_fragment_index": "1"},
+            {"insert_fragment_index": key},
+            {"vector_fragment_index": key, "vector_asset": f"sequence_file:{other.pk}:other"},
+        ):
+            with self.subTest(overrides=overrides):
+                rejected = self.client.post(self.url, data | overrides)
+                self.assertContains(rejected, "stale or unavailable")
+                self.assertIsNone(rejected.context["preview_data"])
+
     def test_historical_read_and_export_do_not_upgrade_validation(self):
         saved = CloningConstruct.objects.create(
             name="Old record", creator=self.user, is_valid=True,

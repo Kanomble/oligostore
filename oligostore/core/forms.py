@@ -20,6 +20,7 @@ from .services.cloning import (
     resolve_asset_choice,
 )
 from .services.sequence_loader import load_sequences
+from .services.preview_revision import signature, source_revision
 from .services.sequence_records import get_sequence_records
 
 def apply_tailwind_classes(fields):
@@ -142,14 +143,27 @@ class CloningConstructAssetForm(BaseCloningConstructForm):
         apply_tailwind_classes(self.fields)
 
 
-def _configure_fragment_choice_field(field, *, choices, enzyme_name: str, asset_role: str):
-    field.widget = forms.Select()
-    if len(choices) > 1:
-        field.choices = [("", f"Select a {asset_role} fragment")] + choices
-    else:
-        field.choices = choices or [("", f"No {enzyme_name} fragments available")]
-    field.required = False
-    field.help_text = f"Choose which {enzyme_name} fragment to keep from the {asset_role} asset."
+class RevisionChoiceField(forms.ChoiceField):
+    default_error_messages = {"invalid_choice": "This choice is stale or unavailable. Run preview again."}
+
+    def __init__(self):
+        super().__init__(required=False, widget=forms.HiddenInput)
+        self.indices = {}
+
+    def configure(self, choices, scope, role):
+        self.indices = {}
+        self.widget = forms.Select()
+        self.label = f"{role.title()} fragment"
+        options = [("", "No explicit selection")]
+        for index, label in choices:
+            key = signature("choice", [scope, role, index, label])
+            self.indices[key] = index
+            options.append((key, label))
+        self.choices = options
+
+    def clean(self, value):
+        key = super().clean(value)
+        return self.indices[key] if key else ""
 
 
 def _ensure_choice(choices, value, label=None):
@@ -191,11 +205,11 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         choices=(),
         required=False,
         widget=forms.SelectMultiple,
-        label="Restriction enzymes",
-        help_text="Search and select enzymes to show cut sites and digest fragments on the vector and insert maps.",
+        label="Map overlays",
+        help_text="Overlays change the display only. They are excluded from the saved choices.",
     )
-    vector_fragment_index = forms.ChoiceField(choices=(), required=False)
-    insert_fragment_index = forms.ChoiceField(choices=(), required=False)
+    vector_fragment_index = RevisionChoiceField()
+    insert_fragment_index = RevisionChoiceField()
 
     def __init__(self, *args, **kwargs):
         user = kwargs.pop("user", None)
@@ -238,18 +252,6 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         self.fields["left_enzyme"].choices = [("", "Select left enzyme")] + list(enzyme_choices)
         self.fields["right_enzyme"].choices = [("", "Select right enzyme")] + list(enzyme_choices)
         self.fields["selected_enzymes"].choices = list(enzyme_choices)
-        if not self.is_bound and not self.initial.get("selected_enzymes"):
-            self.initial["selected_enzymes"] = [
-                enzyme_name
-                for enzyme_name in (
-                    self.initial.get("left_enzyme"),
-                    self.initial.get("right_enzyme"),
-                )
-                if enzyme_name
-            ]
-        self.fields["left_enzyme"].widget = forms.HiddenInput()
-        self.fields["right_enzyme"].widget = forms.HiddenInput()
-
         selected_insert_asset = (
             self.data.get("insert_asset")
             if self.is_bound
@@ -283,21 +285,20 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
                     is_circular=insert_asset.is_circular,
                 )
             except ValueError:
-                vector_choices = []
-                insert_choices = []
-
-            _configure_fragment_choice_field(
-                self.fields["vector_fragment_index"],
-                choices=vector_choices,
-                enzyme_name=same_enzyme_name,
-                asset_role="vector",
-            )
-            _configure_fragment_choice_field(
-                self.fields["insert_fragment_index"],
-                choices=insert_choices,
-                enzyme_name=same_enzyme_name,
-                asset_role="insert",
-            )
+                pass  # The form or view reports the source error.
+            else:
+                scope = signature("options", [
+                    user.pk, same_enzyme_name,
+                    source_revision(vector_asset, selected_vector_asset),
+                    source_revision(insert_asset, selected_insert_asset),
+                ])
+                for role, choices in (("vector", vector_choices), ("insert", insert_choices)):
+                    key = f"{role}_fragment_index"
+                    field = self.fields[key]
+                    field.configure(choices, scope, role)
+                    if not self.is_bound:
+                        index = self.initial.get(key)
+                        self.initial[key] = next((k for k, v in field.indices.items() if v == index), "")
         apply_tailwind_classes(self.fields)
         self.fields["selected_enzymes"].widget.attrs.update(
             {
@@ -306,8 +307,6 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
                 "aria-hidden": "true",
             }
         )
-        self.fields["vector_fragment_index"].widget = forms.HiddenInput()
-        self.fields["insert_fragment_index"].widget = forms.HiddenInput()
 
     def clean(self):
         data = super().clean()
@@ -339,24 +338,6 @@ class CloningConstructAssemblyForm(BaseCloningConstructForm):
         if value == "":
             return self._default_result_is_circular(self.cleaned_data.get("vector_asset"))
         return _format_circular_choice(value) == "1"
-
-    def clean_selected_enzymes(self):
-        selected_enzymes = [
-            str(enzyme_name or "").strip()
-            for enzyme_name in self.cleaned_data.get("selected_enzymes", [])
-            if str(enzyme_name or "").strip()
-        ]
-        if selected_enzymes:
-            return selected_enzymes
-        return [
-            enzyme_name
-            for enzyme_name in (
-                self.cleaned_data.get("left_enzyme"),
-                self.cleaned_data.get("right_enzyme"),
-            )
-            if enzyme_name
-        ]
-
 
 class CloningConstructSequenceFileForm(forms.Form):
     name = forms.CharField(max_length=255)

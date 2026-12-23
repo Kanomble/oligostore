@@ -1751,6 +1751,18 @@ class MiscViewTests(TestCase):
 
 
 class CloningViewTests(TestCase):
+    def _choice_keys(self, vector, insert, enzyme, vector_index, insert_index):
+        response = self.client.post(reverse("cloning_construct_create"), {
+            "step": "preview", "name": "Choices", "vector_asset": vector, "insert_asset": insert,
+            "left_enzyme": enzyme, "right_enzyme": enzyme,
+            "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
+        })
+        fields = response.context["assembly_form"].fields
+        return {
+            field: next(key for key, index in fields[field].indices.items() if index == str(wanted))
+            for field, wanted in (("vector_fragment_index", vector_index), ("insert_fragment_index", insert_index))
+        }
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -2564,13 +2576,14 @@ class CloningViewTests(TestCase):
                 "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
                 "left_enzyme": "BbsI",
                 "right_enzyme": "BbsI",
+                "selected_enzymes": ["BbsI"],
             },
         )
 
         self.assertEqual(preview_response.status_code, 200)
         assembly_form = preview_response.context["assembly_form"]
-        self.assertEqual(assembly_form.fields["vector_fragment_index"].widget.__class__.__name__, "HiddenInput")
-        self.assertEqual(assembly_form.fields["insert_fragment_index"].widget.__class__.__name__, "HiddenInput")
+        self.assertEqual(assembly_form.fields["vector_fragment_index"].widget.__class__.__name__, "Select")
+        self.assertEqual(assembly_form.fields["insert_fragment_index"].widget.__class__.__name__, "Select")
         self.assertIsNotNone(preview_response.context["preview_data"])
         self.assertIsNotNone(preview_response.context["visual_preview"])
         self.assertContains(preview_response, "Assembly Map")
@@ -2610,6 +2623,7 @@ class CloningViewTests(TestCase):
             insert_fragments,
             enzyme_name="BbsI",
         )
+        choice_keys = self._choice_keys(lvl25_choice, tprom_choice, "BbsI", vector_fragment_index, insert_fragment_index)
 
         preview_response = self.client.post(
             reverse("cloning_construct_create"),
@@ -2622,8 +2636,8 @@ class CloningViewTests(TestCase):
                 "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
                 "left_enzyme": "BbsI",
                 "right_enzyme": "BbsI",
-                "vector_fragment_index": vector_fragment_index,
-                "insert_fragment_index": insert_fragment_index,
+                "selected_enzymes": ["BbsI"],
+                **choice_keys,
             },
         )
 
@@ -2658,8 +2672,7 @@ class CloningViewTests(TestCase):
                 "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
                 "left_enzyme": "BbsI",
                 "right_enzyme": "BbsI",
-                "vector_fragment_index": vector_fragment_index,
-                "insert_fragment_index": insert_fragment_index,
+                **choice_keys,
             },
         )
 
@@ -2701,6 +2714,10 @@ class CloningViewTests(TestCase):
 
         vector_fragments = cloning.build_digest_fragment_choices(sequence="AAAAGAATTCTTTT", enzyme_name="EcoRI")
         insert_fragments = cloning.build_digest_fragment_choices(sequence="TTTTGAATTCAAAA", enzyme_name="EcoRI")
+        choice_keys = self._choice_keys(
+            f"sequence_file:{vector.pk}:vec1", f"sequence_file:{insert_source.pk}:ins1",
+            "EcoRI", vector_fragments[-1][0], insert_fragments[0][0],
+        )
 
         preview_response = self.client.post(
             reverse("cloning_construct_create"),
@@ -2713,8 +2730,7 @@ class CloningViewTests(TestCase):
                 "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
                 "left_enzyme": "EcoRI",
                 "right_enzyme": "EcoRI",
-                "vector_fragment_index": vector_fragments[-1][0],
-                "insert_fragment_index": insert_fragments[0][0],
+                **choice_keys,
             },
         )
 
@@ -2738,8 +2754,7 @@ class CloningViewTests(TestCase):
                 "assembly_strategy": CloningConstruct.STRATEGY_RESTRICTION_LIGATION,
                 "left_enzyme": "EcoRI",
                 "right_enzyme": "EcoRI",
-                "vector_fragment_index": vector_fragments[-1][0],
-                "insert_fragment_index": insert_fragments[0][0],
+                **choice_keys,
             },
         )
 
@@ -2825,10 +2840,8 @@ class CloningViewTests(TestCase):
         self.assertContains(step_one, "data-cloning-enzyme-pagination")
         self.assertContains(step_one, "data-cloning-enzyme-page-info")
         self.assertContains(step_one, 'name="left_enzyme"', html=False)
-        self.assertContains(step_one, 'type="hidden" name="left_enzyme"', html=False)
-        self.assertContains(step_one, 'type="hidden" name="right_enzyme"', html=False)
-        self.assertNotContains(step_one, "Select left enzyme")
-        self.assertNotContains(step_one, "Select right enzyme")
+        self.assertContains(step_one, "Select left enzyme")
+        self.assertContains(step_one, "Select right enzyme")
         self.assertContains(step_one, "js/cloning_assembly_state.js")
         self.assertContains(step_one, "js/cloning_assembly_preview.js")
         visual_preview = step_one.context["visual_preview"]

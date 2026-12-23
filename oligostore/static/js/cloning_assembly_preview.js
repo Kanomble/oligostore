@@ -1,5 +1,5 @@
 (function () {
-  const fragmentAnchors = new Map();
+  let initialPlan = null;
   const selectionStore = window.RestrictionLigationSelection;
   let selectionState = null;
   let authoritativeSelectionKey = "";
@@ -108,18 +108,6 @@
     }
   }
 
-  function writeSelectionStateToSaveForm(state) {
-    const saveForm = getCloningSaveForm();
-    if (!saveForm || !state) {
-      return;
-    }
-    setMaybeField(saveForm, "left_enzyme", state.leftEnzyme);
-    setMaybeField(saveForm, "right_enzyme", state.rightEnzyme);
-    setMaybeField(saveForm, "is_circular", state.isCircular);
-    setMaybeField(saveForm, "vector_fragment_index", state.vectorFragmentIndex);
-    setMaybeField(saveForm, "insert_fragment_index", state.insertFragmentIndex);
-  }
-
   function refreshVisualEnzymeSelection(form) {
     if (!form) {
       return;
@@ -131,52 +119,42 @@
     });
   }
 
-  function updateStrategySummary(state) {
+  function updateStrategySummary(form, state) {
     const target = document.querySelector("[data-cloning-selected-fragment-summary]");
-    if (!target) {
-      return;
-    }
-    const vector = state && state.vectorFragmentIndex ? `Vector fragment ${state.vectorFragmentIndex}` : "No vector fragment";
-    const insert = state && state.insertFragmentIndex ? `Insert fragment ${state.insertFragmentIndex}` : "no insert fragment";
-    target.textContent = `${vector}; ${insert} selected.`;
-  }
-
-  function fragmentFieldForRole(role) {
-    if (role === "vector") {
-      return "vectorFragmentIndex";
-    }
-    if (role === "insert") {
-      return "insertFragmentIndex";
-    }
-    return "";
-  }
-
-  function refreshVisualFragmentSelection(state) {
-    if (!state) {
-      return;
-    }
-    document.querySelectorAll("[data-cloning-region-picker], [data-cloning-digest-fragment]").forEach((fragment) => {
-      const stateField = fragmentFieldForRole(fragment.dataset.mapRole || "");
-      const selectedValue = stateField ? state[stateField] : "";
-      const isSelected = Boolean(selectedValue && selectedValue === (fragment.dataset.fragmentIndex || ""));
-      fragment.classList.toggle("is-selected", isSelected);
-      fragment.setAttribute("data-region-selected", isSelected ? "1" : "0");
+    const overlay = document.querySelector("[data-overlay-summary]");
+    if (overlay) overlay.textContent = state.selectedEnzymes.join(", ") || "No overlays";
+    if (!target) return;
+    const descriptions = ["vector", "insert"].map((role) => {
+      const field = form.elements[role + "_fragment_index"];
+      const option = field?.selectedOptions?.[0];
+      return role + " — " + (option?.value ? option.textContent : "no explicit selection");
     });
+    target.textContent = descriptions.join(" · ");
   }
 
+  function syncPlan(form, state) {
+    writeSelectionStateToForm(form, state);
+    const changed = initialPlan && (state.leftEnzyme !== initialPlan.leftEnzyme ||
+      state.rightEnzyme !== initialPlan.rightEnzyme);
+    for (const role of ["vector", "insert"]) {
+      const field = form.elements[role + "_fragment_index"];
+      if (field) field.disabled = Boolean(changed);
+    }
+    updateSaveAvailability(state);
+  }
   function updateSaveAvailability(state) {
     const saveForm = getCloningSaveForm();
-    if (!saveForm || !selectionStore || !state) {
-      return;
-    }
-    const saveButton = saveForm.querySelector('button[type="submit"]');
+    if (!selectionStore || !state) return;
+    const saveButton = saveForm?.querySelector('button[type="submit"]');
     const isStale = selectionStore.selectionKey(state) !== authoritativeSelectionKey;
+    const warning = document.querySelector("[data-preview-stale]");
+    if (warning) warning.hidden = !isStale;
     if (saveButton) {
       saveButton.disabled = isStale;
       saveButton.classList.toggle("btn-disabled", isStale);
       saveButton.title = isStale ? "Run Preview Assembly again before saving this changed selection." : "";
     }
-    saveForm.dataset.previewStale = isStale ? "1" : "0";
+    if (saveForm) saveForm.dataset.previewStale = isStale ? "1" : "0";
     document.querySelectorAll("[data-cloning-authoritative-preview]").forEach((preview) => {
       preview.hidden = isStale;
     });
@@ -186,11 +164,7 @@
     if (!form || !selectionState) {
       return;
     }
-    writeSelectionStateToForm(form, selectionState);
-    writeSelectionStateToSaveForm(selectionState);
-    refreshVisualEnzymeSelection(form);
-    refreshVisualFragmentSelection(selectionState);
-    updateStrategySummary(selectionState);
+    updateStrategySummary(form, selectionState);
     renderDynamicMaps(form, selectionState);
     refreshUnifiedEnzymeTable(form);
     updateSaveAvailability(selectionState);
@@ -218,47 +192,9 @@
       return;
     }
     selectionState = selectionStore.createState(nextState);
+    syncPlan(form, selectionState);
     scheduleLocalSelectionRender(form, message, tone);
   }
-
-  function clearFragmentAnchors(role) {
-    const roles = role ? [role] : Array.from(fragmentAnchors.keys());
-    roles.forEach((mapRole) => {
-      const previous = fragmentAnchors.get(mapRole);
-      if (previous && previous.element) {
-        previous.element.classList.remove("is-fragment-anchor");
-      }
-      fragmentAnchors.delete(mapRole);
-    });
-  }
-
-  function siteData(trigger) {
-    const map = trigger.closest("[data-cloning-sequence-map]");
-    const position = Number.parseInt(trigger.dataset.sitePosition || "", 10);
-    return {
-      element: trigger,
-      role: trigger.dataset.mapRole || (map ? map.dataset.mapRole : ""),
-      mapShape: map ? map.dataset.mapShape || "linear" : "linear",
-      enzymeName: trigger.dataset.enzymeName || "",
-      siteId: trigger.dataset.siteId || "",
-      position: Number.isFinite(position) ? position : null,
-    };
-  }
-
-  function fragmentData(trigger) {
-    const start = Number.parseInt(trigger.dataset.fragmentStart || "", 10);
-    const end = Number.parseInt(trigger.dataset.fragmentEnd || "", 10);
-    return {
-      element: trigger,
-      role: trigger.dataset.mapRole || "",
-      fieldName: trigger.dataset.fragmentField || "",
-      index: trigger.dataset.fragmentIndex || "",
-      start: Number.isFinite(start) ? start : null,
-      end: Number.isFinite(end) ? end : null,
-      wrapsOrigin: trigger.dataset.fragmentWrapsOrigin === "1",
-    };
-  }
-
   function enzymePayloadByName() {
     const byName = new Map();
     ((mapPayload && mapPayload.enzymes) || []).forEach((enzyme) => {
@@ -572,7 +508,6 @@
       }
       renderDigestFragments(role, state);
     });
-    refreshVisualFragmentSelection(state);
     refreshVisualEnzymeSelection(form);
   }
 
@@ -648,158 +583,13 @@
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function fragmentMatchesPair(fragment, firstSite, secondSite) {
-    if (fragment.start === null || fragment.end === null || firstSite.position === null || secondSite.position === null) {
-      return false;
-    }
-    if (firstSite.mapShape === "circular") {
-      const forwardMatch = (
-        fragment.start === firstSite.position &&
-        fragment.end === secondSite.position &&
-        fragment.wrapsOrigin === (secondSite.position <= firstSite.position)
-      );
-      const reverseMatch = (
-        fragment.start === secondSite.position &&
-        fragment.end === firstSite.position &&
-        fragment.wrapsOrigin === (firstSite.position <= secondSite.position)
-      );
-      return forwardMatch || reverseMatch;
-    }
-    return (
-      fragment.start === Math.min(firstSite.position, secondSite.position) &&
-      fragment.end === Math.max(firstSite.position, secondSite.position)
-    );
-  }
-
-  function matchingFragmentForPair(form, firstSite, secondSite) {
-    const regionCandidates = Array.from(
-      document.querySelectorAll("[data-cloning-region-picker]")
-    )
-      .filter((candidate) => candidate.dataset.mapRole === firstSite.role)
-      .map(fragmentData);
-    const regionMatch = regionCandidates.find((fragment) => fragmentMatchesPair(fragment, firstSite, secondSite));
-    if (regionMatch) {
-      return regionMatch;
-    }
-
-    return Array.from(
-      document.querySelectorAll("[data-cloning-digest-fragment]")
-    )
-      .filter((candidate) => candidate.dataset.mapRole === firstSite.role)
-      .map(fragmentData)
-      .find((fragment) => fragmentMatchesPair(fragment, firstSite, secondSite)) || null;
-  }
-
-  function handleShiftClickSite(trigger, form) {
-    const current = siteData(trigger);
-    if (!current.role || !current.enzymeName || current.position === null) {
-      setCloningVisualFeedback("That restriction site is missing fragment-selection metadata.", "text-error");
-      return;
-    }
-
-    const previous = fragmentAnchors.get(current.role);
-    if (!previous || previous.siteId === current.siteId) {
-      clearFragmentAnchors(current.role);
-      fragmentAnchors.set(current.role, current);
-      trigger.classList.add("is-fragment-anchor");
-      setCloningVisualFeedback(`Fragment anchor set on ${current.role} ${current.enzymeName}. Shift-click the second site on the same map.`, "text-warning");
-      return;
-    }
-
-    const fragment = matchingFragmentForPair(form, previous, current);
-    if (!fragment || !fragment.fieldName || !fragment.index) {
-      clearFragmentAnchors(current.role);
-      setCloningVisualFeedback("No selectable digest fragment matches those two sites. Use adjacent same-enzyme cut sites or select the fragment from the map.", "text-error");
-      return;
-    }
-
-    const field = form.elements[fragment.fieldName];
-    if (!field) {
-      clearFragmentAnchors(current.role);
-      setCloningVisualFeedback("That fragment cannot be submitted with the current enzyme choices.", "text-error");
-      return;
-    }
-
-    if (selectionStore) {
-      let nextState = selectionState || readSelectionState(form);
-      nextState = selectionStore.setField(
-        nextState,
-        fragment.fieldName === "vector_fragment_index" ? "vectorFragmentIndex" : "insertFragmentIndex",
-        fragment.index
-      );
-      applySelectionUpdate(
-        form,
-        nextState,
-        `${current.role} fragment ${fragment.index} selected locally. Click Preview Assembly to validate.`,
-        "text-warning"
-      );
-    } else {
-      field.value = fragment.index;
-      refreshVisualEnzymeSelection(form);
-      refreshVisualFragmentSelection(readSelectionState(form));
-    }
-    clearFragmentAnchors(current.role);
-  }
-
   document.addEventListener("click", function (event) {
-    const regionTrigger = event.target.closest("[data-cloning-region-picker], [data-cloning-fragment-picker]");
-    if (regionTrigger) {
-      const form = getCloningPreviewForm();
-      if (!form) {
-        return;
-      }
-      const field = form.elements[regionTrigger.dataset.fragmentField];
-      if (!field) {
-        return;
-      }
-      const nextValue = regionTrigger.dataset.fragmentIndex || "";
-      if (selectionStore) {
-        applySelectionUpdate(
-          form,
-          selectionStore.toggleFragment(selectionState || readSelectionState(form), regionTrigger.dataset.fragmentField, nextValue),
-          "Fragment selection updated locally. Click Preview Assembly to validate the ligation.",
-          "text-warning"
-        );
-      } else {
-        field.value = field.value === nextValue ? "" : nextValue;
-        refreshVisualFragmentSelection(readSelectionState(form));
-      }
-      return;
-    }
-
-    const enzymeTrigger = event.target.closest("[data-cloning-enzyme-picker]");
-    if (!enzymeTrigger) {
-      return;
-    }
-
-    const form = getCloningPreviewForm();
-    if (!form) {
-      return;
-    }
-
-    if (event.shiftKey) {
-      handleShiftClickSite(enzymeTrigger, form);
-      return;
-    }
-
-    const current = siteData(enzymeTrigger);
-    if (!current.role || !current.enzymeName || current.position === null) {
-      setCloningVisualFeedback("That restriction site is missing fragment-selection metadata.", "text-error");
-      return;
-    }
-    const previous = fragmentAnchors.get(current.role);
-    if (previous && previous.siteId === current.siteId) {
-      clearFragmentAnchors(current.role);
-      setCloningVisualFeedback("Cut-site anchor cleared.", "text-warning");
-      return;
-    }
-    clearFragmentAnchors();
-    clearFragmentAnchors(current.role);
-    fragmentAnchors.set(current.role, current);
-    enzymeTrigger.classList.add("is-fragment-anchor");
-    setCloningVisualFeedback(`Cut-site anchor set on ${current.role}. Shift-click another cut site or click a fragment.`, "text-warning");
+    const marker = event.target.closest("[data-cloning-region-picker], [data-cloning-enzyme-picker]");
+    if (!marker) return;
+    const description = marker.dataset.enzymeTitle || marker.getAttribute("title") ||
+      marker.querySelector("title")?.textContent || "Map region";
+    setCloningVisualFeedback(description + ". Display only. Plan choices are unchanged.");
   });
-
   document.addEventListener("change", function (event) {
     const form = getCloningPreviewForm();
     if (!form || !selectionStore || !event.target) {
@@ -821,11 +611,10 @@
         "text-warning"
       );
     } else if (target.name === "selected_enzymes") {
-      clearFragmentAnchors();
       applySelectionUpdate(
         form,
         selectionStore.setSelectedEnzymes(selectionState || readSelectionState(form), selectedValues(target)),
-        "Restriction enzyme selection updated. Select fragments from the map, then click Preview Assembly.",
+        "Map overlays updated. Plan choices are unchanged.",
         "text-warning"
       );
     } else if (target.name === "vector_fragment_index") {
@@ -914,6 +703,7 @@
   const initialForm = getCloningPreviewForm();
   selectionState = readSelectionState(initialForm);
   if (selectionStore && selectionState) {
+    initialPlan = selectionState;
     authoritativeSelectionKey = selectionStore.selectionKey(selectionState);
   }
   renderLocalSelection(initialForm);
