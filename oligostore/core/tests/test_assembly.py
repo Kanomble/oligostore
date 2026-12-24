@@ -328,6 +328,29 @@ class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
         broken.refresh_from_db()
         self.assertEqual(broken.detail_display_snapshot, {})
 
+    def test_saved_status_distinguishes_archives_and_historical_exports(self):
+        listing = reverse("cloning_construct_list")
+        linear = reverse("cloning_construct_linear_view", args=[self.saved.pk])
+        for url in (listing, self.detail):
+            page = self.client.get(url)
+            self.assertContains(page, "Archived")
+            self.assertNotContains(page, "This record has no archived export")
+
+        self.saved.archive_version = None
+        self.saved.detail_display_snapshot = {"validation_version": 1}
+        self.saved.save()
+        for url in (listing, self.detail):
+            page = self.client.get(url)
+            self.assertContains(page, "Historical")
+            self.assertNotContains(page, "Legacy unverified")
+        record = SeqIO.read(StringIO(self.content), "genbank")
+        with patch("core.views.cloning.build_cloning_construct_record", return_value=record):
+            for url in (self.detail, linear):
+                self.assertContains(self.client.get(url), "This record has no archived export")
+        self.saved.refresh_from_db()
+        self.assertTrue(self.saved.is_valid)
+        self.assertIsNone(self.saved.archive_version)
+
     def test_existing_archive_remains_readable_without_original_media(self):
         self.assertContains(self.client.get(self.detail), "Source revisions")
         with patch.object(SeqIO, "read", wraps=SeqIO.read) as parse:

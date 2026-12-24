@@ -110,12 +110,8 @@
                             <td>
                                 {% if construct.has_archive and not construct.has_archive_fields %}
                                 <span class="badge badge-error">Archive unavailable</span>
-                                {% elif construct.has_archive and construct.is_valid %}
-                                <span class="badge badge-outline" title="Open the record to check archive integrity">Archived</span>
                                 {% else %}
-                                <div class="badge {% if construct.is_valid and not construct.is_unverified_legacy %}badge-success{% else %}badge-warning{% endif %}">
-                                    {% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}
-                                </div>
+                                {% include "core/partials/construct_status.html" %}
                                 {% endif %}
                                 {% if not construct.is_valid and not construct.sources_unavailable %}
                                 <div class="mt-2">

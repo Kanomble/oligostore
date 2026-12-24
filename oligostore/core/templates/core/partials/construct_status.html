@@ -1,0 +1,9 @@
+{% if not construct.is_valid %}
+<span class="badge badge-warning">Needs review</span>
+{% elif construct.is_unverified_legacy %}
+<span class="badge badge-warning">Legacy unverified</span>
+{% elif construct.has_archive %}
+<span class="badge badge-outline" title="Archive integrity is checked on open and export">Archived</span>
+{% else %}
+<span class="badge badge-outline" title="No archived export is stored">Historical</span>
+{% endif %}

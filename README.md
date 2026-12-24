@@ -193,9 +193,11 @@ New saves record a validation version in the existing display snapshot. For
 older two-enzyme records marked valid, the list and detail pages show **Legacy
 unverified** unless the saved messages document a generated-end check. This
 conservative rule may flag records with incomplete history. Stored sequences,
-messages and flags remain unchanged. Export of records without an archive still needs accessible
-source data and exact sequence reproduction. It labels unverified records in
-the GenBank comment.
+messages and flags remain unchanged. Other records marked valid without an
+archive show **Historical**. The detail and linear views warn that exports
+use current sources, whose annotations may have changed. Export requires
+exact sequence reproduction and labels unverified records in the GenBank
+comment.
 
 The simulator still has the geometry, orientation, automatic selection and
 annotation limitations listed in [the assembly audit](docs/CODEX_ASSEMBLY_AUDIT.md).

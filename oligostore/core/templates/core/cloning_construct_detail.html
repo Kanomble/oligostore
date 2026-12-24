@@ -35,6 +35,7 @@
         </div>
     </div>
 
+    {% include "core/partials/historical_export_notice.html" %}
     {% include "core/partials/review_revisions.html" with review=construct.detail_display_snapshot.review %}
     <div class="grid gap-4 md:grid-cols-4">
         <div class="card bg-base-100 shadow">
@@ -52,7 +53,7 @@
         <div class="card bg-base-100 shadow">
             <div class="card-body">
                 <div class="text-sm opacity-60">Status</div>
-                <div class="font-semibold">{% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}</div>
+                {% include "core/partials/construct_status.html" %}
                 {% if not construct.is_valid %}
                 <a href="{% url 'cloning_construct_create' %}?review_construct={{ construct.id }}" class="btn btn-warning btn-outline btn-sm mt-3">Step Back</a>
                 {% endif %}
