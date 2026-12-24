@@ -62,6 +62,8 @@ def get_sequence_records(sequence_file, loader):
 def extract_record_features(record):
     features = []
     for feature in getattr(record, "features", []):
+        if feature.location is None:
+            continue
         try:
             start = int(feature.location.start) + 1
             end = int(feature.location.end)

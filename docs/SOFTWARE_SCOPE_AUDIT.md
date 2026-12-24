@@ -21,6 +21,15 @@ relationships. Keep separate backups of media and named templates.
 * **Duplicate submissions** (`967a050`). Each [signed preview](../oligostore/core/services/preview_revision.py) carries a fresh ID. A database uniqueness constraint prevents duplicate inserts. [Concurrent retry tests](../oligostore/core/tests/test_submissions.py) verify that two callers receive the same record, a separate review can save identical content and a retry cannot restore revoked access.
 * **Archive detection** (`f4f5cb3`). [Archive verification](../oligostore/core/services/construct_archive.py) compares the snapshot with a separate version field. Missing or inconsistent marked snapshots block display and export. The [upgrade test](../oligostore/core/tests/test_archive_migration.py) checks historical, versioned and ambiguous records. Complete loss before migration cannot be identified without independent evidence.
 
+## Additional software improvements
+
+* **Import report** (`68f3b80`). The [file review](../oligostore/core/services/file_review.py) inventories parser results and missing metadata without converting or writing the original upload. It reports the current format because earlier format selections were never stored.
+* **Split review** (`db8caa2`). The [record and annotation view](../oligostore/core/templates/core/sequencefile_review.html) supports keyboard navigation, annotation search, origin filters and one saved filter per file in the current session. Repeated identifiers hide ambiguous local annotations.
+* **Revision comparison** (`2fc2112`). The [comparison](../oligostore/core/services/revision_comparison.py) shows differing fields for two accessible, verified archives. The database has no revision lineage.
+* **Archive check** (`f614dd4`). The [read-only command](../oligostore/core/management/commands/check_archives.py) counts verified, historical and damaged records. It can optionally report affected IDs.
+
+See the [review guide](../README.md#reviewing-files-and-archives) for controls, limitations and commands.
+
 ## Product scope and licensing
 
 Both [SnapGene](https://www.snapgene.com/series/snapgene-tour) and
@@ -32,11 +41,9 @@ under [vendor terms](https://www.snapgene.com/legal/terms-of-service).
 modification and access to source code. Oligostore contains a [GPLv3 license file](../LICENSE).
 Evaluate third-party components individually before introducing dependencies.
 
-The following work can proceed independently in Oligostore.
-
-* **File compatibility.** The [file model](../oligostore/core/models.py#L62) already lists FASTA, GenBank and SnapGene input. Add a read-only import report with original file type, record count, missing metadata and unsupported fields. Preserve originals. Use redistributable fixtures and document any lossy conversions.
-* **Review experience.** Add a split view for existing records, keyboard navigation, annotation search, saved filters and a revision comparison showing changed fields. Keep imported content distinct from locally reviewed records.
-* **History and operations.** Provide a read-only archive check, backup and restore tests, and an isolated upgrade rehearsal. Add browser coverage for stale previews, error recovery and permissions. Keep private media out of [hosted CI](../.github/workflows/tests.yml).
+Further operational work includes backup and restore tests and automated
+browser coverage for stale previews, error recovery and permissions.
+Keep private media out of [hosted CI](../.github/workflows/tests.yml).
 
 These are software and data-management changes. Golden Gate simulation,
 automatic fragment or orientation selection, junction optimization and
@@ -45,8 +52,13 @@ of a reference application does not establish the safety of a proposed use.
 
 ## Verification
 
-All 203 Django tests passed with local media enabled. All eight JavaScript
+All 214 Django tests passed with local media enabled. All eight JavaScript
 tests passed. Django reported no system issues or migration drift.
+The [review tests](../oligostore/core/tests/test_review.py) use temporary
+uploads. An IDE Browser smoke check used a synthetic rendered report with
+submission disabled and confirmed keyboard focus moved from search to origin.
+Django client tests cover filtering, saves, access revocation and comparison.
+The local archive check found one verified record and no damaged records.
 Migrations 0006–0010 were applied to the local development database.
 The upgrade test verified that migration 0010 preserves stored snapshots.
 The [deletion tests](../oligostore/core/tests/test_deletion.py) use isolated

@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 from struct import error as StructError
 import warnings
+from xml.parsers.expat import ExpatError
 
 from Bio import BiopythonParserWarning
 
@@ -21,7 +22,7 @@ def read_import(source):
         with warnings.catch_warnings(record=True) as notices:
             warnings.simplefilter("always", BiopythonParserWarning)
             records = tuple(load_sequences(source.file.path, source.file_type))
-    except (OSError, ValueError, IndexError, KeyError, StructError, EOFError) as exc:
+    except (OSError, ValueError, IndexError, KeyError, StructError, EOFError, ExpatError) as exc:
         raise ImportUnavailable("Unable to read this file. Check its availability and selected format.") from exc
     if not records:
         raise ImportUnavailable("No records were found. Check the file and selected format.")
@@ -44,6 +45,8 @@ def import_summary(source, records, warning_count):
         if record.dbxrefs:
             extra_fields.add("dbxrefs")
         for feature in record.features:
+            if feature.location is None:
+                missing["annotation location"] += 1
             extra_fields.update(
                 set(feature.qualifiers) - {"label", "gene", "product", "note", "function"}
             )

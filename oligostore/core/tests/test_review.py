@@ -1,6 +1,7 @@
 import tempfile
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from Bio import SeqIO
 from Bio.Seq import Seq
@@ -88,6 +89,13 @@ class FileReviewTests(TestCase):
         page = self.client.get(self.url, {"origin": "local"})
         self.assertContains(page, "Local tag")
         self.assertNotContains(page, "&lt;Imported&gt;")
+
+    def test_unplaced_imported_feature_is_reported_without_breaking_review(self):
+        record = SeqRecord(Seq("AA"), id="first", features=[SeqFeature(location=None)])
+        with patch("core.services.file_review.load_sequences", return_value=[record]):
+            page = self.client.get(self.url)
+        self.assertContains(page, "annotation location (1)")
+        self.assertContains(page, "No matching annotations")
 
     def test_duplicate_ids_do_not_misattribute_local_annotations(self):
         self.local_annotation()

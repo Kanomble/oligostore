@@ -53,6 +53,44 @@ of the database before upgrading. Do not reset the database or blindly fake migr
 
 Open `http://localhost:8000`.
 
+## Reviewing files and archives
+
+Open **Sequence files → Import report** to inspect an upload without
+changing it. The report shows the stored filename, current parser format,
+record count, missing metadata, repeated identifiers and extra fields the
+overview does not display. The app does not track earlier format selections.
+Parser warnings are counted. A field discarded by the parser cannot be
+listed, and an export may omit information present in the original file.
+
+Choose a record and select **Open**, or use the previous and next links.
+Tab moves between controls. Arrow keys move through the record selector.
+Search labels, types and descriptions on the selected record, and filter
+by imported or local origin. Annotations without usable locations are
+omitted. Local annotations are hidden for repeated record identifiers.
+**Save applied filter** remembers the current search and origin for this
+file in the session. The session keeps the last 20 files with saved filters.
+Use **Clear** to reset the current view or **Forget filter** to remove the
+saved choice.
+
+From an archived construct's detail page, choose **Compare revisions**.
+Pick another accessible archive by name to compare metadata and checksums.
+Both records must pass verification. The page shows differing fields and
+does not infer ancestry or perform sequence alignment.
+
+Administrators can verify stored archives without opening source files or
+writing to the database.
+
+```bash
+docker compose exec -T web python manage.py check_archives
+docker compose exec -T web python manage.py check_archives --show-ids
+docker compose exec -T web python manage.py check_archives --id 42
+```
+
+The command checks all records unless given a single ID. It reports
+historical rows separately and exits with an error for damaged archives
+or an unknown ID. The optional ID list identifies records to investigate.
+Use a known good backup for recovery.
+
 ## Construct validation and historical data
 
 Choose the exact records, set the plan fields and run **Preview Assembly**.
