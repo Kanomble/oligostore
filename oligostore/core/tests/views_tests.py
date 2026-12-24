@@ -1445,7 +1445,7 @@ class PrimerViewTests(TestCase):
             creator=self.user,
         )
         primer.users.add(self.user)
-        response = self.client.get(reverse("primer_delete", args=[primer.id]))
+        response = self.client.post(reverse("primer_delete", args=[primer.id]))
         self.assertRedirects(response, reverse("primer_list"))
         self.assertFalse(Primer.objects.filter(id=primer.id).exists())
 
@@ -1460,7 +1460,7 @@ class PrimerViewTests(TestCase):
             with self.subTest(shared=shared):
                 if shared:
                     primer.users.add(self.user)
-                response = self.client.get(reverse("primer_delete", args=[primer.id]))
+                response = self.client.post(reverse("primer_delete", args=[primer.id]))
                 self.assertEqual(response.status_code, 404)
                 self.assertTrue(Primer.objects.filter(pk=primer.pk, creator=self.other_user).exists())
 
@@ -1549,7 +1549,7 @@ class PrimerPairViewTests(TestCase):
             reverse_primer=self.reverse,
             creator=self.user,
         )
-        response = self.client.get(reverse("primerpair_delete", args=[pair.id]))
+        response = self.client.post(reverse("primerpair_delete", args=[pair.id]))
         self.assertRedirects(response, reverse("primerpair_list"))
         self.assertFalse(PrimerPair.objects.filter(id=pair.id).exists())
 

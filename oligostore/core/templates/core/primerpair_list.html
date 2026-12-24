@@ -108,11 +108,15 @@
                             Find products
                         </a>
                     </td>
-                    <td><a href="{% url 'primerpair_delete' pair.id %}"
-                       class="btn btn-error btn-sm"
-                       onclick="return confirm('Delete this primer pair?');">
-                       Delete
-                    </a></td>
+                    <td>
+                        {% if pair.creator_id == request.user.id %}
+                            <button type="submit" formaction="{% url 'primerpair_delete' pair.id %}"
+                                    class="btn btn-error btn-sm" aria-label="Delete {{ pair.name }}"
+                                    onclick="return confirm('Delete this primer pair?');">
+                                Delete
+                            </button>
+                        {% endif %}
+                    </td>
                 </tr>
                 <tr id="analysis-{{ pair.id }}" class="hidden">
                     <td colspan="9">

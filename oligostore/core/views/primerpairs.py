@@ -3,7 +3,7 @@ import json
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.views.decorators.http import require_POST
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from openpyxl import Workbook
@@ -323,10 +323,9 @@ def primerpair_combined_create(request):
 
 
 @login_required
+@require_POST
 def primerpair_delete(request, primerpair_id):
     pair = get_object_or_404(editable_primer_pairs(request.user), id=primerpair_id)
-    if pair.creator != request.user:
-        raise PermissionDenied("You are not the creator of this primer.")
     pair.delete()
     return redirect("primerpair_list")
 

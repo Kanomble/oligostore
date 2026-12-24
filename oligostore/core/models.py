@@ -259,12 +259,12 @@ class PrimerPair(AccessControllModel):
 
     forward_primer = models.ForeignKey(
         Primer,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="as_forward_primer",
     )
     reverse_primer = models.ForeignKey(
         Primer,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="as_reverse_primer",
     )
 

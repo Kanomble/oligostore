@@ -804,10 +804,16 @@ def sequencefile_linear_delete_primer(request, sequencefile_id):
         deleted_primer_id = primer.id
 
     deleted_feature_id = feature.id
-    feature.delete()
-
-    if delete_primer and primer:
-        primer.delete()
+    try:
+        with transaction.atomic():
+            feature.delete()
+            if delete_primer and primer:
+                primer.delete()
+    except ProtectedError:
+        return JsonResponse(
+            {"error": "A saved primer pair uses this primer. The feature and primer were kept."},
+            status=409,
+        )
 
     return JsonResponse(
         {

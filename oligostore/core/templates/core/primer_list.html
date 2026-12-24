@@ -75,11 +75,12 @@
 <form method="POST" action="{% url 'download_selected_primers' %}">
     {% csrf_token %}
     <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <span class="text-sm opacity-70">Select primers to download or delete.</span>
+        <span class="text-sm opacity-70">Select primers to download{% if can_delete_selected %} or delete{% endif %}.</span>
         <div class="flex flex-wrap gap-2">
             <button type="submit" class="btn btn-outline btn-sm">
                 Download selected (Excel)
             </button>
+            {% if can_delete_selected %}
             <button
                 type="submit"
                 class="btn btn-error btn-sm"
@@ -88,6 +89,7 @@
             >
                 Delete selected
             </button>
+            {% endif %}
         </div>
     </div>
     <div class="overflow-x-auto">
@@ -141,11 +143,15 @@
                     <td>{{ primer.creator }}</td>
                     <td>{{ primer.created_at|date:"Y-m-d H:i" }}</td>
                     <td>
-                        <a href="{% url 'primer_delete' primer.id %}"
-                           class="btn btn-error btn-sm"
-                           onclick="return confirm('Delete this primer?');">
-                            Delete
-                        </a>
+                        {% if primer.creator_id == request.user.id and primer.in_use %}
+                            <span class="text-sm">Deletion blocked by a saved primer pair.</span>
+                        {% elif primer.creator_id == request.user.id %}
+                            <button type="submit" formaction="{% url 'primer_delete' primer.id %}"
+                                    class="btn btn-error btn-sm" aria-label="Delete {{ primer.primer_name }}"
+                                    onclick="return confirm('Delete this primer?');">
+                                Delete
+                            </button>
+                        {% endif %}
                     </td>
                     <td>
                         <a

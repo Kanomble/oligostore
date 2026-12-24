@@ -1,8 +1,10 @@
 from io import BytesIO
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Exists, OuterRef, ProtectedError, Q
 from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from ..access import accessible_primers, editable_primers
 from ..services.export_helpers import build_primer_worksheet
@@ -14,7 +16,7 @@ from ..forms import (
     clean_optional_sequence_value,
     clean_sequence_value,
 )
-from ..models import Primer
+from ..models import Primer, PrimerPair
 from .utils import paginate_queryset
 from django.core.exceptions import ValidationError
 import pandas as pd
@@ -22,7 +24,11 @@ import json
 
 @login_required(login_url="login")
 def primer_list(request):
-    primers = accessible_primers(request.user)
+    primers = accessible_primers(request.user).annotate(
+        in_use=Exists(PrimerPair.objects.filter(
+            Q(forward_primer_id=OuterRef("pk")) | Q(reverse_primer_id=OuterRef("pk"))
+        )),
+    )
     q = request.GET.get("q")
     primers = apply_search(
         primers,
@@ -50,6 +56,9 @@ def primer_list(request):
         "core/primer_list.html",
         {
             "primers": page_obj,
+            "can_delete_selected": any(
+                row.creator_id == request.user.pk and not row.in_use for row in page_obj
+            ),
             "page_obj": page_obj,
             "query_string": query_string,
             "per_page": page_obj.paginator.per_page,
@@ -74,7 +83,11 @@ def delete_selected_primers(request):
         )
         return redirect("primer_list")
 
-    primers.delete()
+    try:
+        primers.delete()
+    except ProtectedError:
+        messages.error(request, "No primers were deleted. A saved primer pair uses a selected primer.")
+        return redirect("primer_list")
     messages.success(request, f"Deleted {deletable_count} primer(s).")
     if deletable_count < len(primer_ids):
         messages.warning(
@@ -100,9 +113,13 @@ def primer_create(request):
     return render(request, "core/primer_create.html", {"form": form})
 
 @login_required(login_url="login")
+@require_POST
 def primer_delete(request, primer_id):
     primer = get_object_or_404(editable_primers(request.user), id=primer_id)
-    primer.delete()
+    try:
+        primer.delete()
+    except ProtectedError:
+        messages.error(request, "Cannot delete this primer while a saved primer pair uses it.")
     return redirect("primer_list")
 
 

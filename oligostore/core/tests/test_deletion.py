@@ -8,10 +8,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command, CommandError
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 
-from core.models import CloningConstruct, PCRProduct, PendingFileDeletion, SequenceFile
+from core.models import (
+    CloningConstruct, PCRProduct, PendingFileDeletion, Primer, PrimerPair,
+    SequenceFeature, SequenceFile,
+)
 
 
 class FileDeletionTests(TransactionTestCase):
@@ -157,3 +160,96 @@ class SourceRetentionTests(TestCase):
         self.assert_blocked(self.file_url, "sequencefile_list")
         self.assertNotContains(self.client.get(reverse("sequencefile_list")), product.name)
         product.refresh_from_db()
+
+
+class PrimerDeletionTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="primer-owner")
+        self.other = User.objects.create_user(username="other-owner")
+        self.client.force_login(self.owner)
+        self.first = self.create_primer("First")
+        self.second = self.create_primer("Second")
+
+    def create_primer(self, name):
+        primer = Primer.objects.create(creator=self.owner, primer_name=name, sequence="A")
+        primer.users.add(self.owner)
+        return primer
+
+    def create_pair(self, owner):
+        pair = PrimerPair.objects.create(
+            name="Private pair", creator=owner,
+            forward_primer=self.first, reverse_primer=self.second,
+        )
+        pair.users.add(owner)
+        return pair
+
+    def check_delete_permissions(self, obj, prefix):
+        client = Client(enforce_csrf_checks=True)
+        url = reverse(f"{prefix}_delete", args=[obj.pk])
+        listing = reverse(f"{prefix}_list")
+        client.force_login(self.other)
+        obj.users.add(self.other)
+        shared = client.get(listing)
+        self.assertNotContains(shared, url)
+        if prefix == "primer":
+            self.assertNotContains(shared, reverse("delete_selected_primers"))
+        data = {"csrfmiddlewaretoken": str(shared.context["csrf_token"])}
+        self.assertEqual(client.post(url, data).status_code, 404)
+        obj.refresh_from_db()
+
+        client.force_login(self.owner)
+        page = client.get(listing)
+        self.assertContains(page, f'formaction="{url}"')
+        self.assertNotContains(page, f'href="{url}"')
+        for request in (client.get, client.head):
+            self.assertEqual(request(url).status_code, 405)
+            obj.refresh_from_db()
+        self.assertEqual(client.post(url).status_code, 403)
+        obj.refresh_from_db()
+        data = {"csrfmiddlewaretoken": str(page.context["csrf_token"])}
+        self.assertRedirects(client.post(url, data), listing)
+        self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
+
+    def test_primer_requires_owner_post_and_csrf(self):
+        self.check_delete_permissions(self.first, "primer")
+
+    def test_pair_requires_owner_post_and_csrf(self):
+        self.check_delete_permissions(self.create_pair(self.owner), "primerpair")
+
+    def test_private_pair_blocks_both_roles_and_bulk_without_partial_deletion(self):
+        pair = self.create_pair(self.other)
+        for primer in (self.first, self.second):
+            url = reverse("primer_delete", args=[primer.pk])
+            response = self.client.post(url, follow=True)
+            self.assertContains(response, "Cannot delete")
+            self.assertNotContains(response, pair.name)
+            self.assertNotContains(response, url)
+            primer.refresh_from_db()
+        free = self.create_primer("Unpaired")
+        response = self.client.post(
+            reverse("delete_selected_primers"), {"primer_ids": [free.pk, self.second.pk]},
+            follow=True,
+        )
+        self.assertContains(response, "No primers were deleted")
+        free.refresh_from_db()
+        self.second.refresh_from_db()
+        pair.refresh_from_db()
+
+    def test_linear_view_keeps_feature_when_primer_deletion_is_blocked(self):
+        pair = self.create_pair(self.other)
+        source = SequenceFile.objects.create(
+            name="Source", uploaded_by=self.owner, file_type="fasta", file="source.fa",
+        )
+        feature = SequenceFeature.objects.create(
+            sequence_file=source, primer=self.first, record_id="one",
+            start=1, end=2, label="Feature", created_by=self.owner,
+        )
+        response = self.client.post(
+            reverse("sequencefile_linear_delete_primer", args=[source.pk]),
+            {"feature_id": feature.pk, "delete_primer": True}, content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn(pair.name, response.json()["error"])
+        feature.refresh_from_db()
+        self.assertEqual(feature.primer_id, self.first.pk)
+        pair.refresh_from_db()
