@@ -142,10 +142,13 @@ def annotation_page(rows, params, length):
         matches.sort(key=lambda row: row["start"])
     visible = []
     visible_count = 0
+    selected_visible = False
     for row in matches:
         parts = row.get("parts") or [(row["start"], row["end"], row["strand"])]
         if any((a <= last and b >= first) if a <= b else (a <= last or b >= first) for a, b, _ in parts):
             visible_count += 1
+            if row is selected:
+                selected_visible = True
             if sort != "start" or len(visible) < MAP_LIMIT:
                 visible.append(row)
     if sort != "start":
@@ -154,11 +157,16 @@ def annotation_page(rows, params, length):
     page = min(number("page", 0), max(0, (len(matches) - 1) // PAGE_SIZE))
     if selected and "page" not in params and selected in matches:
         page = matches.index(selected) // PAGE_SIZE
+    # Keep a selected hit beyond the display limit in the compact map.
+    # Hidden or filtered features must not reappear through the inspector.
+    visible = visible[:MAP_LIMIT]
+    if selected_visible and selected not in visible:
+        visible[-1] = selected
     fields = ("key", "start", "end", "strand", "label", "type", "parts", "color", "binding")
     return {
         "page": page, "count": len(matches), "categories": sorted(categories), "selected": selected,
         "features": matches[page * PAGE_SIZE:(page + 1) * PAGE_SIZE],
-        "mapFeatures": [{key: row[key] for key in fields if key in row} for row in visible[:MAP_LIMIT]],
+        "mapFeatures": [{key: row[key] for key in fields if key in row} for row in visible],
         "omitted": max(0, visible_count - MAP_LIMIT),
     }
 

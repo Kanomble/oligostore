@@ -35,11 +35,11 @@
   {% if not selection.available %}<div class="os-note">Sequence missing or incomplete. Only available metadata is shown.</div>{% endif %}
   {% if skipped %}<div class="os-note">{{ skipped }} annotation{{ skipped|pluralize }} hidden due to missing locations, invalid bounds or changed file content.</div>{% endif %}
   {% if selection.warnings %}<div class="os-note">{{ selection.warnings }} parser warning{{ selection.warnings|pluralize }}. Review the import report before using this record.</div>{% endif %}
-  <div class="os-grid">
+  <div class="os-grid" id="viewer-grid">
     <section class="os-panel">
-      <header><h2>{{ record.id }}</h2><span>{{ data.length }} bp &nbsp;·&nbsp; {{ record.annotations.topology|default:"Topology unknown (linear display)"|capfirst }} &nbsp;·&nbsp; {{ data.total }} annotations</span></header>
+      <header><h2 id="record-name">{{ record.id }}</h2><span>{{ data.length }} bp &nbsp;·&nbsp; {{ record.annotations.topology|default:"Topology unknown (linear display)"|capfirst }} &nbsp;·&nbsp; {{ data.total }} annotations</span></header>
       <nav class="os-tabs" aria-label="Record views">
-        <button data-tab="overview">Overview</button><button data-tab="map">Map</button>
+        <button data-tab="map">Map</button><button data-tab="overview">Overview</button>
         <button data-tab="sequence">Sequence</button><button data-tab="annotations">Annotations</button>
         <button data-tab="primers">Primers</button><button data-tab="restrictions">Restrictions</button>
         <button data-tab="history">History</button>
@@ -51,21 +51,50 @@
         {% if record.annotations.molecule_type %}<p>Molecule · {{ record.annotations.molecule_type }}</p>{% endif %}
       </div>
       <div data-views="map sequence annotations primers restrictions overview" class="os-tools" id="range-tools">
-        <button class="os-btn" id="previous" aria-label="Pan left">←</button>
-        <button class="os-btn" id="next" aria-label="Pan right">→</button>
-        <button class="os-btn" id="zoom-in" aria-label="Zoom in">+</button>
-        <button class="os-btn" id="zoom-out" aria-label="Zoom out">−</button>
-        <button class="os-btn" id="fit">Fit</button>
+        <div class="map-buttons">
+          <button class="os-btn" id="previous" aria-label="Pan left" title="Pan left">←</button>
+          <button class="os-btn" id="next" aria-label="Pan right" title="Pan right">→</button>
+          <button class="os-btn" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+          <button class="os-btn" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+          <button class="os-btn" id="fit" title="Fit whole record">Fit</button>
+        </div>
+        {% if selection.circular %}
+        <div class="map-buttons" data-views="overview map annotations primers">
+          <button class="os-btn" id="rotate-left" aria-label="Rotate left 15 degrees" title="Rotate left 15°">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v6h6 M3 9a7 7 0 1 1 2 6"/></svg>
+          </button>
+          <button class="os-btn" id="reset-rotation" aria-label="Reset rotation" title="Reset rotation">0°</button>
+          <button class="os-btn" id="rotate-right" aria-label="Rotate right 15 degrees" title="Rotate right 15°">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 3v6h-6 M17 9a7 7 0 1 0-2 6"/></svg>
+          </button>
+        </div>
+        {% endif %}
         <output id="viewport"></output>
+        <div class="map-buttons map-options" data-views="overview map annotations primers">
+          <button class="os-btn" id="expand-map" aria-pressed="false" title="Toggle focus mode (Esc to exit)">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5 M12 3h5v5 M3 12v5h5 M12 17h5v-5"/></svg>
+            <span>Focus</span>
+          </button>
+          <button class="os-btn" id="export-map" title="Download a PNG of the visible record map">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10 M6 8l4 4 4-4 M3 13v4h14v-4"/></svg>
+            PNG
+          </button>
+        </div>
       </div>
       <div data-views="overview map annotations primers" id="map-panel">
-        <svg id="record-map" viewBox="0 0 760 240" aria-label="Record map. Select a feature or drag across the ruler to select a region."></svg>
+        <svg id="record-map" class="record-plot" viewBox="0 0 760 240" aria-label="Record map. Select a feature or drag along the backbone to select a region."></svg>
+        <div id="map-status"><span>{% if selection.circular %}Drag clockwise on the ring to select{% else %}Drag across the ruler to select{% endif %}</span><output id="map-coverage"></output></div>
+        <div id="map-detail" hidden>
+          <small>Linear detail</small>
+          <svg id="detail-map" class="record-plot" aria-label="Linear detail of zoomed interval"></svg>
+        </div>
         <div id="map-legend" class="os-tools"></div>
       </div>
       <div data-views="sequence map annotations primers" id="sequence-panel">
         <div class="os-tools"><strong>Nucleotides</strong><span id="sequence-range"></span>
           <button class="os-btn" id="back-page" aria-label="Previous sequence page">‹</button>
           <button class="os-btn" id="forward-page" aria-label="Next sequence page">›</button>
+          <button class="os-btn" id="toggle-bases" aria-controls="bases" aria-expanded="true">Collapse</button>
         </div>
         <div class="os-scroll" id="bases" tabindex="0" aria-label="Nucleotide sequence"></div>
       </div>
@@ -93,21 +122,28 @@
       </div>
     </section>
     <aside class="os-inspector" id="inspector">
-      <small>Inspector / Selection</small>
-      <h2 id="selected-label">Region</h2>
+      <small>Selection inspector</small>
+      <div id="selection-summary" aria-live="polite">
+        <h2 id="selected-label">Region</h2>
+        <output id="selection-size"></output>
+        <p id="feature-info"></p><a id="feature-link" hidden>Open linked primer →</a>
+      </div>
       <form id="select-range" class="coordinate-form">
         <label>Start<input name="start" type="number" min="1" max="{{ data.length }}" required></label>
         <label>End<input name="end" type="number" min="1" max="{{ data.length }}" required></label>
         <button class="os-btn">Go</button>
       </form>
-      <p id="feature-info"></p><a id="feature-link" hidden>Open linked primer →</a>
+      <div class="viewer-actions">
+        <button class="os-btn" id="show-bases" {% if not selection.available %}disabled{% endif %}>View sequence</button>
+        <button class="os-btn" id="jump-origin" hidden>Continue at 1</button>
+      </div>
       {% if editable %}
         <div class="viewer-actions"><button class="os-btn os-primary" id="new-feature">+ Annotation</button>
           <button class="os-btn" id="edit-feature" hidden>Edit</button></div>
         {% include "core/workspace/annotation_form.html" %}
       {% else %}<p>Read-only annotations</p>{% endif %}
       <hr>
-      <small>File details</small>
+      <small>Record links</small>
       <p>{{ source.uploaded_by }} · {{ source.uploaded_at|date:"j M Y" }}</p>
       <a href="{% url 'sequencefile_review' source.pk %}?record={{ selection.number }}">Import report</a>
       <a href="{% url 'workspace_file' source.pk %}?record={{ selection.number }}&amp;tab=history">Annotation history</a>
@@ -117,6 +153,10 @@
     </aside>
   </div>
   {{ data|json_script:"record-data" }}
+  <script defer src="{% static 'js/record_map_layout.js' %}"></script>
+  <script defer src="{% static 'js/record_map.js' %}"></script>
+  <script defer src="{% static 'js/record_map_export.js' %}"></script>
+  <script defer src="{% static 'js/record_sequence.js' %}"></script>
   <script defer src="{% static 'js/record_viewer.js' %}"></script>
   {% endif %}
 </div>

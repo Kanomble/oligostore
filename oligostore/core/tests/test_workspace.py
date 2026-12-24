@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
+from core.tests.workspace_map_fixture import circular_example
 
 from core.models import CloningConstruct, PCRProduct, Primer, PrimerPair, Project, SequenceFeature, SequenceFile, WorkspaceEvent
 
@@ -80,6 +81,25 @@ class WorkspaceTests(TestCase):
             self.payload, revision=page.context["data"]["revision"]
         )).status_code, 409)
         self.assertFalse(WorkspaceEvent.objects.exists())
+
+    def test_circular_map_payload_respects_source_and_permissions(self):
+        source = circular_example(self.owner)
+        url = reverse("workspace_file", args=[source.pk])
+        response = self.client.get(url)
+        data = response.context["data"]
+        self.assertTrue(data["circular"])
+        self.assertEqual((data["number"], data["length"], data["total"]), (1, 6400, 16))
+        boundary = data["features"][0]
+        self.assertEqual((boundary["start"], boundary["end"]), (6091, 286))
+        self.assertEqual(boundary["parts"], [[6091, 6400, 1], [1, 286, 1]])
+        self.assertEqual(data["features"][5]["strand"], -1)
+        self.assertEqual(len(data["initial"]), 4096)
+        query = {"record": 1, "start": 6380, "end": 6400, "revision": data["revision"]}
+        self.assertEqual(self.client.get(data["region"], query).json()["sequence"], "N" * 21)
+        self.assertEqual(self.client.get(data["region"], dict(query, revision="stale")).status_code, 409)
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(data["region"], query).status_code, 404)
 
     def test_circular_import_and_overlapping_local_features(self):
         record = SeqRecord(Seq("C" * 24), id="sample", description="test")

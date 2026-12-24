@@ -1,4 +1,5 @@
 """Chromium and WebKit regressions on Django's test-only live server."""
+import os
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from selenium import webdriver
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.webkitgtk.service import Service as WebKitService
 from selenium.webdriver.common.by import By
@@ -18,6 +20,7 @@ from selenium.webdriver.support import expected_conditions as EC
 
 from core.models import CloningConstruct, Project, SequenceFeature, SequenceFile
 from core.services.search_session import SearchUnavailable
+from core.tests.workspace_map_fixture import circular_example
 
 
 class WorkspaceBrowserMixin:
@@ -64,6 +67,89 @@ class WorkspaceBrowserMixin:
     def assert_status(self, expected):
         status = self.browser.execute_script("return performance.getEntriesByType('navigation')[0].responseStatus")
         self.assertEqual(status, expected)
+
+    def test_circular_workspace(self):
+        source = circular_example(self.viewer)
+        url = reverse("workspace_file", args=[source.pk]) + "?tab=map&feature=i5"
+        self.browser.get(self.live_server_url + url)
+        self.wait.until(lambda driver: self.element("#selected-label").text == "East block")
+        if destination := os.environ.get("MAP_SCREENSHOT"):
+            self.browser.set_window_size(1580, 1120)
+            try:
+                self.browser.execute_async_script(
+                    "const done=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(()=>done()));"
+                )
+                self.assertTrue(self.browser.save_screenshot(destination))
+            finally:
+                self.browser.set_window_size(1360, 980)
+        self.assertIn("930 bp", self.element("#selection-size").text)
+        self.assertEqual(self.element("#record-map .map-name").text, "Atlas-04")
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map [data-feature]")), 16)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, '[data-feature="i0"] .map-arrow')), 1)
+        # Inspect the browser-generated PNG without saving files on the test runner.
+        self.browser.execute_script("""
+            const original=HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click=function() {
+              window.mapDownload = this.href.slice(0,30);
+              HTMLAnchorElement.prototype.click=original;
+            };
+        """)
+        self.element("#export-map").click()
+        self.wait.until(lambda driver: driver.execute_script(
+            "return window.mapDownload?.startsWith('data:image/png;base64,iVBOR')"
+        ))
+        self.assertTrue(self.browser.execute_script("""
+            const labels=Array.from(document.querySelectorAll('#record-map .outside-label'),
+              el=>el.getBoundingClientRect());
+            return labels.length>2 && labels.every((r,i)=>labels.slice(i+1).every(s=>
+              r.right<=s.left || s.right<=r.left || r.bottom<=s.top || s.bottom<=r.top));
+        """))
+        self.element("#rotate-right").click()
+        self.assertEqual(self.element("#reset-rotation").text, "15°")
+        self.assertIn("rotation=15", self.browser.current_url)
+        self.assertIn("1381", self.element("#feature-info").text)
+        self.element("#zoom-in").click()
+        self.assertTrue(self.element("#map-detail").is_displayed())
+        self.assertTrue(self.element("#record-map .origin-flag").is_displayed())
+        self.element("#fit").click()
+        self.assertFalse(self.element("#map-detail").is_displayed())
+        self.element('#record-map [data-feature="i0"]').send_keys(Keys.ENTER)
+        self.assertIn("596 bp", self.element("#selection-size").text)
+        self.assertIn("crosses origin", self.element("#selection-size").text)
+        self.assertEqual(self.element("#feature-rows [aria-selected=true] button").text, "Boundary")
+        self.wait.until(lambda driver: "6091" == self.element("#bases mark").get_attribute("data-base"))
+        self.element("#jump-origin").click()
+        self.assertEqual(self.element("#bases mark").get_attribute("data-base"), "1")
+        self.element("#expand-map").click()
+        self.assertEqual(self.element("#expand-map").get_attribute("aria-pressed"), "true")
+        self.element("#expand-map").send_keys(Keys.ESCAPE)
+        self.assertEqual(self.element("#expand-map").get_attribute("aria-pressed"), "false")
+        self.browser.refresh()
+        self.assertEqual(self.element("#reset-rotation").text, "15°")
+        self.assertIn("596 bp", self.element("#selection-size").text)
+        self.element("#map-legend input").click()
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, '[data-feature="i0"]'))
+        self.element("#feature-filter").send_keys("Index A")
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map [data-feature]")), 1)
+
+    def test_drag_rotated_interval(self):
+        source = circular_example(self.viewer)
+        self.visit("workspace_file", source.pk)
+        self.element("#rotate-right").click()
+        svg = self.element("#record-map")
+        radius = float(self.element("#record-map circle[stroke]").get_attribute("r"))
+        # Drag from twelve to three o'clock with the origin rotated 15 degrees.
+        ActionChains(self.browser).move_to_element_with_offset(svg, 0, -round(radius)).click_and_hold().move_by_offset(
+            round(radius), round(radius)
+        ).release().perform()
+        self.wait.until(lambda driver: "crosses origin" in self.element("#selection-size").text)
+        self.assertAlmostEqual(int(self.element("#select-range [name=start]").get_attribute("value")), 6134, delta=30)
+        self.assertAlmostEqual(int(self.element("#select-range [name=end]").get_attribute("value")), 1334, delta=30)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map .selection-arcs path")), 2)
+        self.element("#toggle-bases").click()
+        self.assertFalse(self.element("#bases").is_displayed())
+        self.element("#show-bases").click()
+        self.wait.until(lambda driver: self.element("#bases mark").is_displayed())
 
     def test_workspace_selection_edit_and_history(self):
         feature = SequenceFeature.objects.create(
@@ -122,8 +208,11 @@ class WorkspaceBrowserMixin:
         saved.users.add(self.viewer)
         self.visit("project_dashboard", project.pk)
         self.element("#add-records").click()
-        self.element(f'#project-inventory form[action*="/file/{self.own.pk}/add/"] button').click()
-        self.visit("project_dashboard", project.pk)
+        add = self.element(f'#project-inventory form[action*="/file/{self.own.pk}/add/"] button')
+        add.click()
+        self.wait.until(EC.staleness_of(add))
+        self.wait.until(EC.element_to_be_clickable((By.LINK_TEXT, "Back to inventory"))).click()
+        self.wait.until(EC.presence_of_element_located((By.ID, "add-records")))
         self.element(f'#project-inventory a[href="{reverse("workspace_file", args=[self.own.pk])}"]').click()
         self.assertIn(self.own.name, self.element("main h1").text)
         self.element(f'#workspace-rail a[href="{reverse("workspace_history")}"]').click()
@@ -161,7 +250,7 @@ class WorkspaceBrowserMixin:
         self.element("#feature-filter").send_keys("Marker 239")
         self.wait.until(lambda driver: "Marker 239" in self.element("#feature-rows").text)
         self.element("#feature-rows button").click()
-        self.assertEqual(self.element("#selected-label").text, "Marker 239")
+        self.wait.until(lambda driver: self.element("#selected-label").text == "Marker 239")
         self.element("[data-tab=sequence]").click()
         self.wait.until(lambda driver: self.element("#sequence-panel").is_displayed())
         self.assertEqual(self.element("#bases mark").text, "AA")

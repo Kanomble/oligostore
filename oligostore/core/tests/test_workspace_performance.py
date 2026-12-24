@@ -109,6 +109,10 @@ class WorkspacePerformanceTests(TestCase):
         selected = self.client.get(self.view, {"record": 2, "feature": marker["key"]}).context["data"]
         self.assertEqual(selected["page"], 9)
         self.assertEqual(selected["selected"], marker)
+        self.assertIn(marker["key"], [row["key"] for row in selected["mapFeatures"]])
+        self.assertEqual(len(selected["mapFeatures"]), 150)
+        hidden = self.client.get(data["pages"], dict(params, feature=marker["key"], hide='["Custom"]')).json()
+        self.assertEqual(hidden["mapFeatures"], [])
         self.assertEqual(self.client.get(data["pages"], dict(params, revision="old")).status_code, 409)
         self.client.force_login(User.objects.create_user(username="restricted"))
         self.assertEqual(self.client.get(data["pages"], params).status_code, 404)

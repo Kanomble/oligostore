@@ -18,15 +18,40 @@ Unreadable uploads are counted separately.
 
 ### Map, sequence and annotations
 
-Select an annotation in the table or focus its map segment and press
-Enter or Space. The inspector, map and nucleotide highlight share that
-selection. Drag on the map background, select text in the sequence, or use
-the inspector's start and end fields. **Go** accepts exact coordinates.
+Circular records open on **Map** by default. The center identifies the
+record, length and topology. The flag marks position 1 and the direction
+of increasing coordinates. The two screenshots show the same synthetic
+record with the same reverse-strand annotation selected.
+
+| Previous viewer | Updated viewer |
+| --- | --- |
+| [![Original circular map](screenshots/map-before.png)](screenshots/map-before.png) | [![Updated circular map](screenshots/map-after.png)](screenshots/map-after.png) |
+
+Select an annotation in the table, click its arrow or label, or focus its
+map segment and press Enter or Space. The inspector, map and nucleotide
+highlight share the selection. Hover an arrow for its full label and
+positions. Use **Layers** and the annotation filters to reduce clutter.
+
+Drag clockwise along the ring to select an interval. The highlight follows
+the pointer. Crossing the flag selects the end and beginning of the record.
+For exact coordinates enter Start and End and choose **Go**. **View sequence**
+opens the selected start. **Continue at 1** moves to the second portion of
+a wrapped selection. Drag over nucleotide text to update the inspector.
+**Collapse** hides the nucleotide rows while keeping the map visible.
+
 Use **+** and **−** to zoom, arrows to pan, and **Fit** to see the entire
-record. A circular map opens a linear detail window when zoomed.
+record. A dashed arc indicates the linear detail window under the circle.
+For dense paged data, the map reports when its annotations are limited
+to that window. Use the rotation buttons to turn the display by 15 degrees.
+Click the degree value to reset orientation. Coordinates stay fixed.
+**Focus** expands the workspace within the browser. Escape exits focus.
+**PNG** saves a local image of the main plot, including its current
+selection, rotation and visible labels. It excludes the separate detail
+strip, inspector and nucleotide text. Treat images with record names and
+annotation labels as private data.
 
 The viewer stores the record number, tab, selected region or feature,
-viewport, table filters and visible categories in the URL. Tab changes
+viewport, rotation, table filters and visible categories in the URL. Tab changes
 support browser Back and Forward. A link does not confer access. The
 server checks every file, region request and write independently.
 
@@ -121,6 +146,23 @@ second record store is required.
 | `core/views/projects.py`, `core/services/project_inventory.py` | Inventory, access checks, project mutations and downloads |
 | `core/services/revision_comparison.py` | Differences between verified stored records |
 | `core/templates/core/workspace/`, `static/js/record_viewer.js`, `static/css/` | Shared workspace, inspector and interactive viewer |
+| `static/js/record_map_layout.js`, `static/js/record_map.js` | Circular geometry, track assignment, label spacing and SVG interaction |
+| `static/js/record_sequence.js`, `static/js/record_map_export.js` | Cancellable sequence windows and local PNG export |
+
+The map update requires no schema migration. Deploy the scripts, templates
+and styles together. The viewer controller owns the active tab, interval,
+rotation, viewport and filters. It passes a snapshot to both map renderers.
+Sequence requests carry the selected record number and revision. The
+window reader aborts older requests and discards late responses.
+
+The renderer converts an inclusive interval from start through end to
+edges at start minus one and end. It packs an annotation's parts together,
+checks overlap across the origin, and joins contiguous origin halves with
+matching direction for display. It reserves track space for the selection
+first. Wide arcs can carry curved text. Other labels use spaced slots on
+each side, with full text available on hover. The circular view limits
+overlap to six tracks on desktop and four on narrow displays, with a
+400-segment drawing budget. Use the table to inspect omitted features.
 
 Migration `0011_workspace` adds direct project links to primers and
 constructs, category, color, description, notes, revision and version on
@@ -213,23 +255,23 @@ descriptions, the server sends 30 table rows and up to 150 compact map
 entries for the viewport. The inspector can load a selected item outside
 that page. Filtering still examines the selected record's annotations on
 the server. The default map uses the table's coordinate order and retains
-at most 150 visible rows. Local rows stream in batches of 256. The renderer
-also limits overlapping tracks.
+at most 150 visible rows. A matching selected row outside that limit
+replaces the last map entry. Local rows stream in batches of 256.
 
 ## Verification and limits
 
-Local verification on 24 December 2026 passed all 272 tests across the
+Local verification on 24 December 2026 passed all 284 tests across the
 three suites. The clean-image Django run repeats the application tests.
 
 | Check | Result |
 | --- | --- |
-| Django with local media and shared caching enabled | 248 passed |
-| JavaScript | 8 passed |
+| Django with local media and shared caching enabled | 249 passed |
+| JavaScript | 15 passed |
 | Isolated PostgreSQL and media recovery | 1 passed |
 | Redis reuse across independent Python processes | 1 passed |
-| Live Chromium | 9 passed |
-| Live WebKitGTK | 5 passed |
-| Clean-image Django | 242 passed, 6 local-media tests skipped |
+| Live Chromium | 11 passed |
+| Live WebKitGTK | 7 passed |
+| Clean-image Django | 243 passed, 6 local-media tests skipped |
 | System check, migration drift and unapplied migrations | Clean |
 | Read-only development archive check | 1 verified, 0 damaged |
 
@@ -242,6 +284,16 @@ cover the Django suite, JavaScript checks, a PostgreSQL and media recovery
 rehearsal and live Chromium and WebKitGTK tests. Synthetic fixtures cover multi-record
 files, circular compound locations, permissions, stale edits, relationship
 visibility, search, archive corruption and migration from 0010.
+
+The [map fixture](../oligostore/core/tests/workspace_map_fixture.py) contains
+6,400 unknown bases and 16 display annotations. Both browser engines
+checked rotation, dragging through the origin, the two highlighted sequence
+regions, keyboard navigation, label separation, focus mode and PNG output.
+The [geometry tests](../oligostore/static/js/record_map_layout.test.js)
+exercise short and full-circle arrows, sparse and dense labels, seam
+overlaps, strand direction and round trips between positions and angles.
+These checks cover viewing existing records. No new restriction analysis,
+primer design or PCR prediction workflow is included.
 
 The [performance tests](../oligostore/core/tests/test_workspace_performance.py)
 verified one parse for a 2 MB upload, three range requests, a record switch

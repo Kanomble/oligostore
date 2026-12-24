@@ -13,9 +13,12 @@
 ## Laboratory workspace
 
 After signing in, use the left navigation or press `/` to search. **Sequence
-files → Open record** opens the integrated viewer. Pick a record, select
-a map feature or a table row, and switch to **Sequence** to inspect the
-same coordinates. **+ Annotation** saves an owner-authored local note.
+files → Open record** opens the integrated viewer. Circular records open
+on the map. Rotate the display, drag clockwise across the origin, or select
+an annotation and use **View sequence** to inspect the same coordinates.
+**Focus** expands the work area and **PNG** downloads the current map.
+See the [map controls and example screenshots](docs/WORKSPACE.md#map-sequence-and-annotations).
+**+ Annotation** saves an owner-authored local note.
 Existing linear and circular analysis pages remain available.
 
 Search uses a persistent PostgreSQL index for imported identifiers and
@@ -251,7 +254,7 @@ test database. The commands below run from the repository root.
 docker compose exec web python manage.py check
 docker compose exec web python manage.py makemigrations --check --dry-run
 docker compose exec web python manage.py test
-node --test oligostore/static/js/cloning_assembly_state.test.js
+node --test oligostore/static/js/cloning_assembly_state.test.js oligostore/static/js/record_map_layout.test.js
 ```
 
 Default discovery includes the original three `*_tests.py` modules and new
@@ -291,7 +294,8 @@ or verify a deployment's storage, roles or recovery time.
 The Chromium and WebKitGTK tests use Django's live test server, authenticated test
 sessions, real form submissions and the application's JavaScript. They
 exercise stale previews, edits and reversions, recovery after HTTP 503,
-revoked permissions, keyboard navigation, synchronized record selection,
+revoked permissions, keyboard navigation, rotation, origin-spanning drag
+selection, PNG generation, synchronized record selection,
 annotation changes, project navigation and historical review. Synthetic preview responses
 keep the browser checks independent of domain calculations. Chromium runs
 with its sandbox disabled inside the isolated, non-root test container.
