@@ -1,4 +1,6 @@
 {% extends "core/base.html" %}
+{% load static %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/record_review.css' %}">{% endblock %}
 {% block title %}Import report · {{ source.name }}{% endblock %}
 {% block content %}
 <a href="{% url 'sequencefile_list' %}" class="link">Sequence files</a>
@@ -20,5 +22,81 @@
         <p class="text-sm opacity-70">The report uses the selected format and shows fields returned by the parser. Other information may exist in the original file. Reviewing it does not change the file.</p>
     </div>
 </section>
+<div class="record-review">
+    <section class="card bg-base-100 border border-base-300 shadow-sm" aria-label="Record details">
+        <div class="card-body">
+            <h2 class="card-title">Record {{ number }} of {{ report.count }}</h2>
+            <form method="get">
+                <input type="hidden" name="q" value="{{ filters.q }}">
+                <input type="hidden" name="origin" value="{{ filters.origin }}">
+                <label for="review-record">Imported record</label>
+                <div class="flex gap-2">
+                    <select class="select select-bordered w-full" id="review-record" name="record">
+                        {% for identifier in record_ids %}
+                        <option value="{{ forloop.counter }}" {% if forloop.counter == number %}selected{% endif %}>{{ forloop.counter }} · {{ identifier }}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="btn btn-primary" type="submit">Open</button>
+                </div>
+            </form>
+            <nav class="flex gap-2" aria-label="Record navigation">
+                {% if number > 1 %}<a rel="prev" class="btn btn-sm" href="?record={{ number|add:'-1' }}&amp;{{ filter_query }}">Previous record</a>{% endif %}
+                {% if number < report.count %}<a rel="next" class="btn btn-sm" href="?record={{ number|add:'1' }}&amp;{{ filter_query }}">Next record</a>{% endif %}
+            </nav>
+            <dl class="space-y-2">
+                <dt class="font-semibold">Identifier</dt><dd>{{ record.id }}</dd>
+                <dt class="font-semibold">Description</dt><dd>{% if record.description != record.id %}{{ record.description|default:"Unavailable" }}{% else %}Unavailable{% endif %}</dd>
+                <dt class="font-semibold">Length</dt><dd>{{ record|length }} bp</dd>
+                <dt class="font-semibold">Topology</dt><dd>{{ record.annotations.topology|default:"Unavailable" }}</dd>
+            </dl>
+        </div>
+    </section>
+    <section class="card bg-base-100 border border-base-300 shadow-sm" aria-label="Annotation review">
+        <div class="card-body">
+            <h2 class="card-title">Annotations · {{ page_obj.paginator.count }}</h2>
+            {% if ambiguous %}<p role="alert" class="alert alert-warning">This identifier occurs more than once. Local annotations cannot be assigned to a single record and are hidden.</p>{% endif %}
+            <form method="get" class="flex flex-wrap gap-2 items-end">
+                <input type="hidden" name="record" value="{{ number }}">
+                <label>Search annotations<input class="input input-bordered w-full" type="search" name="q" maxlength="120" value="{{ filters.q }}" placeholder="Label, type or description"></label>
+                <label>Origin<select class="select select-bordered w-full" name="origin">
+                    <option value="">All annotations</option>
+                    <option value="imported" {% if filters.origin == "imported" %}selected{% endif %}>Imported</option>
+                    <option value="local" {% if filters.origin == "local" %}selected{% endif %}>Local</option>
+                </select></label>
+                <button class="btn btn-primary" type="submit">Filter</button>
+                <a class="btn btn-ghost" href="?record={{ number }}">Clear</a>
+            </form>
+            <form method="post" action="{% url 'sequencefile_review_filter' source.id %}" class="flex flex-wrap items-center gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="record" value="{{ number }}">
+                <input type="hidden" name="q" value="{{ filters.q }}">
+                <input type="hidden" name="origin" value="{{ filters.origin }}">
+                {% if filters.q or filters.origin %}<button class="btn btn-sm btn-outline" name="action" value="save">Save applied filter</button>{% endif %}
+                {% if saved_query %}
+                    <a class="link text-sm" href="?record={{ number }}&amp;{{ saved_query }}">Use saved filter</a>
+                    <button class="btn btn-sm btn-ghost" name="action" value="forget">Forget filter</button>
+                {% endif %}
+            </form>
+            <p class="text-sm opacity-70">One filter per file is saved for this session.</p>
+            {% if page_obj %}
+            <div class="overflow-x-auto">
+                <table class="table" aria-label="Filtered annotations">
+                    <thead><tr><th>Origin</th><th>Annotation</th><th>Location</th></tr></thead>
+                    <tbody>
+                    {% for row in page_obj %}
+                        <tr>
+                            <td><span class="badge {% if row.origin == 'Local' %}badge-primary{% else %}badge-outline{% endif %}">{{ row.origin }}</span></td>
+                            <td><strong>{{ row.label }}</strong> · {{ row.type }}{% if row.description != row.label %}<div>{{ row.description }}</div>{% endif %}</td>
+                            <td>{{ row.start }}–{{ row.end }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "core/pagination.html" %}
+            {% else %}<p class="mt-4">No matching annotations for this record.</p>{% endif %}
+        </div>
+    </section>
+</div>
 {% endif %}
 {% endblock %}

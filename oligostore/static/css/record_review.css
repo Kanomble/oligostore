@@ -1,0 +1,14 @@
+.record-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+    align-items: start;
+    overflow-wrap: anywhere;
+}
+.record-review :is(section, select, label, .card-body) { min-width: 0; }
+.record-review :is(select, input:not([type="hidden"])) { display: block; margin-top: .3rem; }
+.record-review :focus-visible { outline: 3px solid #2362c4; outline-offset: 3px; }
+@media (min-width: 60rem) {
+    .record-review { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}

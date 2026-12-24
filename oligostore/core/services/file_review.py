@@ -7,6 +7,7 @@ import warnings
 from Bio import BiopythonParserWarning
 
 from .sequence_loader import load_sequences
+from .sequence_records import extract_record_features, extract_user_features
 
 
 class ImportUnavailable(ValueError):
@@ -55,3 +56,18 @@ def import_summary(source, records, warning_count):
         "missing": sorted(missing.items()),
         "extra_fields": sorted(extra_fields),
     }
+
+
+def review_annotations(source, record, *, ambiguous, origin, query):
+    rows = []
+    if origin != "local":
+        rows.extend(dict(feature, origin="Imported") for feature in extract_record_features(record))
+    # Local annotations refer to identifiers, so there is no reliable mapping
+    # to a specific occurrence of a repeated identifier.
+    if origin != "imported" and not ambiguous:
+        rows.extend(dict(feature, origin="Local") for feature in extract_user_features(source, record.id))
+    term = query.casefold()
+    return [
+        row for row in rows
+        if not term or any(term in row[key].casefold() for key in ("label", "type", "description"))
+    ]
