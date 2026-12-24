@@ -210,6 +210,40 @@ Default discovery includes the original three `*_tests.py` modules and new
 CI uses Python 3.11, PostgreSQL 15 and Node 24. Rebuild the development image
 after changing the pinned direct dependencies.
 
+### Backup and restore rehearsal and browser tests
+
+Run the dedicated operations suite from the repository root with Docker
+Compose. The first build installs PostgreSQL 15 tools, Chromium, ChromeDriver
+and Selenium, and compiles the browser styles from the lockfile.
+
+```bash
+docker compose -f docker-compose.operations.yml up --build --abort-on-container-exit --exit-code-from checks --attach checks
+docker compose -f docker-compose.operations.yml down
+```
+
+The first command returns the test exit code. Run the second for cleanup
+even after a failure. The separate `oligostore-operations` project has an
+internal network, no published ports and no development data mounts. Its
+PostgreSQL data lives in memory. All fixtures, uploads and backups are
+temporary. Normal Django discovery excludes these integration modules.
+
+The rehearsal takes a custom-format PostgreSQL dump and a ZIP of synthetic
+media while writers are idle. It changes the synthetic originals, then
+restores the pair into a fresh database and directory. It compares all
+media paths and SHA-256 hashes, runs migration and archive checks, and
+verifies shared and denied reads, export bytes, historical data, pending
+cleanup, submission IDs and the next generated user ID. The test only
+unpacks the ZIP it just created. It does not create an operational backup
+or verify a deployment's storage, roles or recovery time.
+
+The Chromium tests use Django's live test server, authenticated test
+sessions, real form submissions and the application's JavaScript. They
+exercise stale previews, edits and reversions, recovery after HTTP 503,
+revoked permissions and keyboard navigation. Synthetic preview responses
+keep the browser checks independent of domain calculations. Chromium runs
+with its sandbox disabled inside the isolated, non-root test container.
+Keep this stack isolated from external sites and private data.
+
 ## How to Use oligostore
 
 After starting the stack and logging in:

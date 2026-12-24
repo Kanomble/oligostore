@@ -41,9 +41,15 @@ under [vendor terms](https://www.snapgene.com/legal/terms-of-service).
 modification and access to source code. Oligostore contains a [GPLv3 license file](../LICENSE).
 Evaluate third-party components individually before introducing dependencies.
 
-Further operational work includes backup and restore tests and automated
-browser coverage for stale previews, error recovery and permissions.
-Keep private media out of [hosted CI](../.github/workflows/tests.yml).
+## Operational improvements
+
+* **Backup and restore** (`008ac9c`). The [rehearsal](../oligostore/core/tests/operations/restore.py) restores a PostgreSQL 15 dump and a matching copy of synthetic media to new locations. It verifies file hashes, content, archive integrity, sharing, denial of access and pending cleanup after changing the originals.
+* **Browser regressions** (`107fc22`). The [Chromium tests](../oligostore/core/tests/operations/browser.py) exercise stale state and server rejection, error recovery, permission changes and keyboard interaction with real Django requests. The preview response is simulated for these tests.
+
+The [operations stack](../docker-compose.operations.yml) uses temporary
+storage and an internal network. The [CI job](../.github/workflows/tests.yml)
+runs it separately from standard test discovery. No private media is required.
+See the [local commands](../README.md#backup-and-restore-rehearsal-and-browser-tests).
 
 These are software and data-management changes. Golden Gate simulation,
 automatic fragment or orientation selection, junction optimization and
@@ -52,12 +58,14 @@ of a reference application does not establish the safety of a proposed use.
 
 ## Verification
 
-All 214 Django tests passed with local media enabled. All eight JavaScript
-tests passed. Django reported no system issues or migration drift.
+All 214 Django tests passed with local media enabled. In the clean image,
+208 passed and six private-media tests were skipped. Model tests now keep
+synthetic uploads in temporary storage. All eight JavaScript tests passed.
+Django reported no system issues or migration drift.
+The separate recovery test and four Chromium tests passed five times in succession
+locally. Hosted execution remains unverified.
 The [review tests](../oligostore/core/tests/test_review.py) use temporary
-uploads. An IDE Browser smoke check used a synthetic rendered report with
-submission disabled and confirmed keyboard focus moved from search to origin.
-Django client tests cover filtering, saves, access revocation and comparison.
+uploads. Django client tests cover filtering, saves, access revocation and comparison.
 The local archive check found one verified record and no damaged records.
 Migrations 0006–0010 were applied to the local development database.
 The upgrade test verified that migration 0010 preserves stored snapshots.
@@ -70,4 +78,6 @@ node --test oligostore/static/js/cloning_assembly_state.test.js
 docker compose exec -T web python manage.py check
 docker compose exec -T web python manage.py makemigrations --check --dry-run
 docker compose exec -T web python manage.py migrate --check
+docker compose -f docker-compose.operations.yml up --build --abort-on-container-exit --exit-code-from checks --attach checks
+docker compose -f docker-compose.operations.yml down
 ```
