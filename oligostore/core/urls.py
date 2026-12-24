@@ -19,6 +19,7 @@ from .views.cloning import (
     cloning_construct_save_sequence_file,
 )
 from .views.home import home
+from .views.review import sequencefile_review
 from .views.primerpairs import (
     download_selected_primerpairs,
     primerpair_combined_create,
@@ -137,6 +138,7 @@ urlpatterns = [
     path("save-primerpair/", save_generated_primerpair, name="save_generated_primerpair"),
     path("primer-product/download/", download_product_sequence, name="download_product_sequence"),
     path("sequence-files/", sequencefile_list, name="sequencefile_list"),
+    path("sequence-files/<int:sequencefile_id>/review/", sequencefile_review, name="sequencefile_review"),
     path("sequence-files/upload/", sequencefile_upload, name="sequencefile_upload"),
     path("sequence-files/<int:sequencefile_id>/delete/", sequencefile_delete, name="sequencefile_delete"),
     path(

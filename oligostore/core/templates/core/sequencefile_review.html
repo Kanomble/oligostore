@@ -1,0 +1,24 @@
+{% extends "core/base.html" %}
+{% block title %}Import report · {{ source.name }}{% endblock %}
+{% block content %}
+<a href="{% url 'sequencefile_list' %}" class="link">Sequence files</a>
+<h1 class="text-3xl font-bold mt-4">Import report</h1>
+<p class="mt-2 mb-6">{{ source.name }} · {{ source.get_file_type_display }}</p>
+{% if error %}
+<div role="alert" class="alert alert-error">{{ error }}</div>
+{% else %}
+<section class="card bg-base-100 border border-base-300 shadow-sm" aria-label="File summary">
+    <div class="card-body">
+        <h2 class="card-title break-all">{{ report.filename }}</h2>
+        <div class="flex flex-wrap gap-2">
+            <span class="badge badge-outline">{{ report.count }} record{{ report.count|pluralize }}</span>
+            <span class="badge badge-outline">{{ report.duplicates }} duplicate identifier{{ report.duplicates|pluralize }}</span>
+            <span class="badge badge-outline">{{ report.warning_count }} parser warning{{ report.warning_count|pluralize }}</span>
+        </div>
+        <p><strong>Missing metadata</strong> · {% for key, count in report.missing %}{{ key }} ({{ count }}){% if not forloop.last %}, {% endif %}{% empty %}None detected{% endfor %}</p>
+        <p class="break-words"><strong>Fields outside this view</strong> · {{ report.extra_fields|join:", "|default:"None detected" }}</p>
+        <p class="text-sm opacity-70">The report uses the selected format and shows fields returned by the parser. Other information may exist in the original file. Reviewing it does not change the file.</p>
+    </div>
+</section>
+{% endif %}
+{% endblock %}
