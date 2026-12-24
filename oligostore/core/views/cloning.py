@@ -1,11 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from ..access import (
-    accessible_cloning_constructs,
     accessible_pcr_products,
     accessible_sequence_files,
     editable_cloning_constructs,
@@ -34,6 +32,7 @@ from ..services.cloning_exports import (
 )
 from ..services.listing import apply_ordering, apply_search
 from ..services.construct_archive import ArchiveError
+from ..services.construct_reads import construct_list_rows, construct_reads
 from ..services.preview_revision import review_token
 from ..services.search_session import SearchUnavailable, search_session
 from ..services.sequence_records import extract_record_features
@@ -88,14 +87,8 @@ def _build_construct_sequence_file_form(construct, data=None):
 
 def _get_accessible_construct(request, construct_id):
     return get_object_or_404(
-        accessible_cloning_constructs(request.user).select_related(
-            "vector_sequence_file",
-            "vector_pcr_product",
-            "vector_pcr_product__sequence_file",
-            "insert_sequence_file",
-            "insert_pcr_product",
-            "insert_pcr_product__sequence_file",
-        ),
+        construct_reads(request.user),
+        sources_unavailable=False,
         id=construct_id,
     )
 
@@ -259,27 +252,7 @@ def cloning_asset_list(request):
 
 @login_required
 def cloning_construct_list(request):
-    constructs = accessible_cloning_constructs(request.user).select_related(
-        "vector_sequence_file",
-        "vector_pcr_product",
-        "insert_sequence_file",
-        "insert_pcr_product",
-    ).defer(
-        "assembled_sequence",
-        "detail_display_snapshot",
-        "vector_pcr_product__sequence",
-        "insert_pcr_product__sequence",
-    ).annotate(
-        _has_validation_version=Q(detail_display_snapshot__has_key="validation_version"),
-        has_archive=Q(archive_version__isnull=False)
-        | Q(detail_display_snapshot__has_any_keys=["genbank", "review", "snapshot_sha256"]),
-        has_archive_fields=Q(detail_display_snapshot__has_keys=["review", "genbank"]) & (
-            Q(archive_version__isnull=True)
-            | Q(archive_version=1, detail_display_snapshot__review__version=1)
-            | Q(archive_version=2, detail_display_snapshot__review__version=2,
-                detail_display_snapshot__has_key="snapshot_sha256")
-        ),
-    )
+    constructs = construct_list_rows(request.user)
     q = request.GET.get("q")
     constructs = apply_search(
         constructs,
@@ -287,12 +260,8 @@ def cloning_construct_list(request):
         [
             "name",
             "description",
-            "vector_sequence_file__name",
-            "vector_template_name",
-            "vector_pcr_product__name",
-            "insert_sequence_file__name",
-            "insert_template_name",
-            "insert_pcr_product__name",
+            "_vector_display_name",
+            "_insert_display_name",
             "left_enzyme",
             "right_enzyme",
         ],
@@ -343,12 +312,8 @@ def _construct_wizard(request):
     review_construct_id = request.GET.get("review_construct")
     if request.method == "GET" and review_construct_id:
         review_construct = get_object_or_404(
-            accessible_cloning_constructs(request.user).select_related(
-                "vector_sequence_file",
-                "vector_pcr_product",
-                "insert_sequence_file",
-                "insert_pcr_product",
-            ),
+            construct_reads(request.user),
+            sources_unavailable=False,
             id=review_construct_id,
             is_valid=False,
         )

@@ -96,8 +96,12 @@
                                 {% endif %}
                             </td>
                             <td>
+                                {% if construct.sources_unavailable %}
+                                <span class="badge badge-warning">Source access required</span>
+                                {% else %}
                                 <div class="font-medium">{{ construct.vector_asset_label }}</div>
                                 <div class="text-sm opacity-70">with insert {{ construct.insert_asset_label }}</div>
+                                {% endif %}
                             </td>
                             <td>
                                 <div>{{ construct.left_enzyme }} / {{ construct.right_enzyme }}</div>
@@ -113,7 +117,7 @@
                                     {% if construct.is_unverified_legacy %}Legacy unverified{% elif construct.is_valid %}Valid{% else %}Needs review{% endif %}
                                 </div>
                                 {% endif %}
-                                {% if not construct.is_valid %}
+                                {% if not construct.is_valid and not construct.sources_unavailable %}
                                 <div class="mt-2">
                                     <a href="{% url 'cloning_construct_create' %}?review_construct={{ construct.id }}" class="btn btn-warning btn-outline btn-xs">Step Back</a>
                                 </div>
@@ -121,10 +125,12 @@
                             </td>
                             <td>
                                 <div class="flex flex-wrap gap-2">
-                                    <a href="{% url 'cloning_construct_detail' construct.id %}" class="btn btn-sm btn-ghost">Open</a>
-                                    {% if not construct.has_archive or construct.has_archive_fields %}
-                                    <a href="{% url 'cloning_construct_linear_view' construct.id %}" class="btn btn-sm btn-outline">Linear</a>
-                                    <a href="{% url 'cloning_construct_download_genbank' construct.id %}" class="btn btn-sm btn-outline">GenBank</a>
+                                    {% if not construct.sources_unavailable %}
+                                        <a href="{% url 'cloning_construct_detail' construct.id %}" class="btn btn-sm btn-ghost">Open</a>
+                                        {% if not construct.has_archive or construct.has_archive_fields %}
+                                        <a href="{% url 'cloning_construct_linear_view' construct.id %}" class="btn btn-sm btn-outline">Linear</a>
+                                        <a href="{% url 'cloning_construct_download_genbank' construct.id %}" class="btn btn-sm btn-outline">GenBank</a>
+                                        {% endif %}
                                     {% endif %}
                                     {% if construct.creator_id == request.user.id %}
                                     <form method="POST" action="{% url 'cloning_construct_delete' construct.id %}" onsubmit="return confirm('Delete cloning construct {{ construct.name|escapejs }}?');">

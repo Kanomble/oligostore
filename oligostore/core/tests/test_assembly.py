@@ -15,7 +15,7 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import CloningConstruct, SequenceFile
+from core.models import CloningConstruct, PCRProduct, SequenceFile
 from core.services import cloning, cloning_exports
 
 
@@ -351,10 +351,21 @@ class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
         self.saved.vector_sequence_file = source
         self.saved.vector_template_name = ""
         self.snapshot["review"]["sources"][0]["choice"] = f"sequence_file:{source.pk}"
+        self.snapshot["review"]["sources"][0]["name"] = "Original label"
         self.saved.save()
         self.saved.users.add(reader)
         self.client.force_login(reader)
         source.users.remove(reader)
+        source.name = "Private rename"
+        source.save()
+
+        listing = reverse("cloning_construct_list")
+        for url in (listing, self.detail):
+            page = self.client.get(url)
+            self.assertNotContains(page, source.name)
+            self.assertContains(page, "Original label")
+        self.assertNotContains(self.client.get(listing, {"q": source.name}), self.detail)
+        self.assertContains(self.client.get(listing, {"q": "Original label"}), self.detail)
 
         linear = reverse("cloning_construct_linear_view", args=[self.saved.pk])
         payload = {"name": "Export", "file_type": "genbank"}
@@ -371,6 +382,50 @@ class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
         self.assertEqual(self.client.post(self.save, payload).status_code, 404)
         self.assertEqual(SequenceFile.objects.filter(uploaded_by=reader).count(), 1)
 
+    def test_legacy_reads_require_each_file_product_and_parent(self):
+        reader = User.objects.create_user(username="legacy_reader")
+        direct, parent = [
+            SequenceFile.objects.create(name=name, uploaded_by=self.user, file_type="genbank",
+                                        file=SimpleUploadedFile(f"{name}.gb", self.content.encode()))
+            for name in ("Direct", "Parent")
+        ]
+        product = PCRProduct.objects.create(
+            name="Private product", creator=self.user, sequence_file=parent, record_id="example",
+            start=1, end=4, sequence="AAAA",
+        )
+        CloningConstruct.objects.filter(pk=self.saved.pk).update(
+            archive_version=None, detail_display_snapshot={"validation_version": 1},
+            vector_source_type="sequence_file", vector_sequence_file=direct, vector_template_name="",
+            insert_source_type="pcr_product", insert_pcr_product=product, insert_template_name="",
+            is_valid=False, creator=reader,
+        )
+        self.saved.users.add(reader)
+        self.client.force_login(reader)
+        listing = reverse("cloning_construct_list")
+        linear = reverse("cloning_construct_linear_view", args=[self.saved.pk])
+        review = reverse("cloning_construct_create") + f"?review_construct={self.saved.pk}"
+        delete = reverse("cloning_construct_delete", args=[self.saved.pk])
+        for source in (direct, product, parent):
+            source.users.add(reader)
+        for source in (direct, product, parent):
+            with self.subTest(source=source.name):
+                source.users.remove(reader)
+                page = self.client.get(listing)
+                self.assertContains(page, "Source access required")
+                self.assertContains(page, delete)
+                for url in (self.detail, linear, self.download, review):
+                    self.assertNotContains(page, f'href="{url}"')
+                    self.assertEqual(self.client.get(url).status_code, 404)
+                self.assertEqual(self.client.post(self.save, {"name": "Copy", "file_type": "genbank"}).status_code, 404)
+                for name in (direct.name, product.name):
+                    self.assertNotContains(page, name)
+                    self.assertNotContains(self.client.get(listing, {"q": name}), delete)
+                source.users.add(reader)
+        self.assertContains(self.client.get(self.detail), product.name)
+        self.assertContains(self.client.get(listing, {"q": product.name}), self.detail)
+        parent.users.remove(reader)
+        self.assertEqual(self.client.post(delete).status_code, 302)
+
     def test_list_renders_archive_and_legacy_status_without_loading_large_fields(self):
         legacy = CloningConstruct.objects.create(
             name="Legacy", creator=self.user, is_valid=True, assembled_sequence="AAAA",
@@ -385,6 +440,8 @@ class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
         with self.assertNumQueries(0):
             self.assertEqual(sum(row.is_unverified_legacy for row in rows), 1)
             for row in rows:
+                self.assertTrue(row.vector_asset_label)
+                self.assertTrue(row.insert_asset_label)
                 self.assertIn("assembled_sequence", row.get_deferred_fields())
                 self.assertIn("detail_display_snapshot", row.get_deferred_fields())
 

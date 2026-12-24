@@ -493,68 +493,50 @@ class CloningConstruct(AccessControllModel):
             )
         )
 
+    def _asset_name(self, role):
+        unknown = f"Unknown {role}"
+        template = getattr(self, f"{role}_template_name")
+        # A missing archive label must never fall back to today's source name.
+        field = f"_{role}_display_name"
+        if hasattr(self, field):
+            name = getattr(self, field)
+            if template and not self.has_archive and name:
+                return Path(name).stem
+            return name or unknown
+        if template:
+            return Path(template).stem
+        for kind in ("sequence_file", "pcr_product"):
+            if getattr(self, f"{role}_{kind}_id"):
+                return getattr(self, f"{role}_{kind}").name
+        return unknown
+
+    def _asset_label(self, role):
+        parts = [self._asset_name(role)]
+        if getattr(self, "sources_unavailable", False):
+            return parts[0]
+        if getattr(self, f"{role}_template_name") or getattr(self, f"{role}_sequence_file_id"):
+            record_id = getattr(self, f"{role}_record_id")
+            if record_id:
+                parts.append(record_id)
+        elif not getattr(self, f"{role}_pcr_product_id"):
+            return parts[0]
+        fragment = getattr(self, f"{role}_fragment_index")
+        if fragment is not None:
+            parts.append(f"fragment {fragment}")
+        return " / ".join(parts)
+
     @property
     def vector_name(self):
-        if self.vector_template_name:
-            return Path(self.vector_template_name).stem
-        if self.vector_sequence_file_id:
-            return self.vector_sequence_file.name
-        if self.vector_pcr_product_id:
-            return self.vector_pcr_product.name
-        return "Unknown vector"
+        return self._asset_name("vector")
 
     @property
     def insert_name(self):
-        if self.insert_template_name:
-            return Path(self.insert_template_name).stem
-        if self.insert_sequence_file_id:
-            return self.insert_sequence_file.name
-        if self.insert_pcr_product_id:
-            return self.insert_pcr_product.name
-        return "Unknown insert"
+        return self._asset_name("insert")
 
     @property
     def vector_asset_label(self):
-        if self.vector_template_name:
-            parts = [Path(self.vector_template_name).stem]
-            if self.vector_record_id:
-                parts.append(self.vector_record_id)
-            if self.vector_fragment_index is not None:
-                parts.append(f"fragment {self.vector_fragment_index}")
-            return " / ".join(parts)
-        if self.vector_sequence_file_id:
-            parts = [self.vector_sequence_file.name]
-            if self.vector_record_id:
-                parts.append(self.vector_record_id)
-            if self.vector_fragment_index is not None:
-                parts.append(f"fragment {self.vector_fragment_index}")
-            return " / ".join(parts)
-        if self.vector_pcr_product_id:
-            parts = [self.vector_pcr_product.name]
-            if self.vector_fragment_index is not None:
-                parts.append(f"fragment {self.vector_fragment_index}")
-            return " / ".join(parts)
-        return "Unknown vector"
+        return self._asset_label("vector")
 
     @property
     def insert_asset_label(self):
-        if self.insert_template_name:
-            parts = [Path(self.insert_template_name).stem]
-            if self.insert_record_id:
-                parts.append(self.insert_record_id)
-            if self.insert_fragment_index is not None:
-                parts.append(f"fragment {self.insert_fragment_index}")
-            return " / ".join(parts)
-        if self.insert_sequence_file_id:
-            parts = [self.insert_sequence_file.name]
-            if self.insert_record_id:
-                parts.append(self.insert_record_id)
-            if self.insert_fragment_index is not None:
-                parts.append(f"fragment {self.insert_fragment_index}")
-            return " / ".join(parts)
-        if self.insert_pcr_product_id:
-            parts = [self.insert_pcr_product.name]
-            if self.insert_fragment_index is not None:
-                parts.append(f"fragment {self.insert_fragment_index}")
-            return " / ".join(parts)
-        return "Unknown insert"
+        return self._asset_label("insert")

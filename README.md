@@ -155,7 +155,15 @@ pair deletion requires the owner's POST with a CSRF token.
 
 Verified archives keep their own sharing permissions. Removing source access
 does not revoke access to an already shared archive. Remove access to the
-construct separately. Copies already exported remain independent.
+construct separately. Copies already exported remain independent. Archive
+labels and search use names saved at review time, so later renames stay
+private even if the construct is still shared.
+
+For records without an archive, opening, reviewing or exporting requires
+current access to every linked file, product and product parent file.
+If access is missing, the list shows **Source access required** and hides
+source labels and links. The owner can still delete the saved record.
+Restoring source access makes the record available again.
 
 When an owner deletes a sequence file, the app records the storage path in
 the same transaction and removes the bytes after commit. If storage is down,
