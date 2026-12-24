@@ -35,14 +35,17 @@ def _check_source(construct, role, source):
 def verified_archive(construct):
     """Return the checked record, or None only for a pre-archive construct."""
     snapshot = getattr(construct, "detail_display_snapshot", None)
-    if snapshot is None:
+    expected = getattr(construct, "archive_version", None)
+    if snapshot is None and expected is None:
         return None
     if not isinstance(snapshot, dict):
         raise ArchiveError()
-    if not {"review", "genbank", "snapshot_sha256"}.intersection(snapshot):
+    if expected is None and not {"review", "genbank", "snapshot_sha256"}.intersection(snapshot):
         return None
     try:
         review = snapshot["review"]
+        if type(review["version"]) is not int or (expected is not None and review["version"] != expected):
+            raise ArchiveError()
         result = review["result"]
         content = snapshot["genbank"]
         if review["version"] == 2:

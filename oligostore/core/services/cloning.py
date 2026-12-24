@@ -3227,6 +3227,7 @@ def prepare_cloning_construct(*, name: str, description: str, preview_data: Clon
         "genbank": content,
     })
     construct.detail_display_snapshot["snapshot_sha256"] = snapshot_checksum(construct.detail_display_snapshot)
+    construct.archive_version = construct.detail_display_snapshot["review"]["version"]
     build_cloning_construct_record(construct)  # Verify the archive before persistence.
     return construct
 

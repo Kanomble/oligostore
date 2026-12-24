@@ -104,7 +104,9 @@
                                 <div class="text-sm opacity-60">{{ construct.get_assembly_strategy_display }}</div>
                             </td>
                             <td>
-                                {% if construct.has_archive and construct.is_valid %}
+                                {% if construct.has_archive and not construct.has_archive_fields %}
+                                <span class="badge badge-error">Archive unavailable</span>
+                                {% elif construct.has_archive and construct.is_valid %}
                                 <span class="badge badge-outline" title="Open the record to check archive integrity">Archived</span>
                                 {% else %}
                                 <div class="badge {% if construct.is_valid and not construct.is_unverified_legacy %}badge-success{% else %}badge-warning{% endif %}">
@@ -120,8 +122,10 @@
                             <td>
                                 <div class="flex flex-wrap gap-2">
                                     <a href="{% url 'cloning_construct_detail' construct.id %}" class="btn btn-sm btn-ghost">Open</a>
+                                    {% if not construct.has_archive or construct.has_archive_fields %}
                                     <a href="{% url 'cloning_construct_linear_view' construct.id %}" class="btn btn-sm btn-outline">Linear</a>
                                     <a href="{% url 'cloning_construct_download_genbank' construct.id %}" class="btn btn-sm btn-outline">GenBank</a>
+                                    {% endif %}
                                     {% if construct.creator_id == request.user.id %}
                                     <form method="POST" action="{% url 'cloning_construct_delete' construct.id %}" onsubmit="return confirm('Delete cloning construct {{ construct.name|escapejs }}?');">
                                         {% csrf_token %}

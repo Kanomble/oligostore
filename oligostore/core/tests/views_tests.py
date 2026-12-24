@@ -2489,6 +2489,7 @@ class CloningViewTests(TestCase):
         self.assertEqual(construct.assembled_sequence, "TTTGAATTCATGCGAATTCGGG")
         snapshot = construct.detail_display_snapshot["review"]
         self.assertEqual(snapshot["version"], 2)
+        self.assertEqual(construct.archive_version, 2)
         self.assertEqual(snapshot["result"]["length"], construct.assembled_length)
         self.assertEqual([part["role"] for part in snapshot["sources"]], ["vector", "insert"])
         download_url = reverse("cloning_construct_download_genbank", args=[construct.pk])

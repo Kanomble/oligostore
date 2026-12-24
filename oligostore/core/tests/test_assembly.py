@@ -253,7 +253,7 @@ class ArchiveIntegrityTests(TestCase):
             vector_source_type="template", vector_template_name="vector.gb", vector_record_id="vector",
             insert_source_type="template", insert_template_name="insert.gb", insert_record_id="insert",
             assembly_strategy="restriction_ligation", left_enzyme="A", right_enzyme="B",
-            detail_display_snapshot=self.snapshot,
+            detail_display_snapshot=self.snapshot, archive_version=1,
         )
         self.saved.users.add(self.user)
         self.detail = reverse("cloning_construct_detail", args=[self.saved.pk])
@@ -332,6 +332,8 @@ class ArchiveIntegrityTests(TestCase):
         for change in (
             {"left_enzyme": "changed"}, {"vector_record_id": "changed"},
             {"insert_fragment_index": 1}, {"assembled_length": 100},
+            {"archive_version": 2}, {"archive_version": 0},
+            {"detail_display_snapshot": {}}, {"detail_display_snapshot": {"validation_version": 1}},
         ):
             with self.subTest(change=change):
                 CloningConstruct.objects.filter(pk=self.saved.pk).update(**change)
@@ -347,6 +349,22 @@ class ArchiveIntegrityTests(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertFalse(SequenceFile.objects.exists())
                 self.saved.save()
+
+    def test_missing_archive_is_visible_in_the_list_without_loading_snapshot(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                CloningConstruct.objects.filter(pk=self.saved.pk).update(
+                    archive_version=version, detail_display_snapshot={},
+                )
+                page = self.client.get(reverse("cloning_construct_list"))
+                self.assertContains(page, "Archive unavailable")
+                self.assertNotContains(page, "Legacy unverified")
+                self.assertNotContains(page, self.download)
+                row = list(page.context["constructs"])[0]
+                self.assertIn("detail_display_snapshot", row.get_deferred_fields())
+                with patch("core.services.cloning_exports._resolve_construct_asset") as resolve:
+                    self.assertEqual(self.client.get(self.download).status_code, 400)
+                    resolve.assert_not_called()
 
     def test_incomplete_archive_never_falls_back_to_live_data(self):
         for missing in ("review", "genbank"):

@@ -271,7 +271,14 @@ def cloning_construct_list(request):
         "insert_pcr_product__sequence",
     ).annotate(
         _has_validation_version=Q(detail_display_snapshot__has_key="validation_version"),
-        has_archive=Q(detail_display_snapshot__has_any_keys=["genbank", "review", "snapshot_sha256"]),
+        has_archive=Q(archive_version__isnull=False)
+        | Q(detail_display_snapshot__has_any_keys=["genbank", "review", "snapshot_sha256"]),
+        has_archive_fields=Q(detail_display_snapshot__has_keys=["review", "genbank"]) & (
+            Q(archive_version__isnull=True)
+            | Q(archive_version=1, detail_display_snapshot__review__version=1)
+            | Q(archive_version=2, detail_display_snapshot__review__version=2,
+                detail_display_snapshot__has_key="snapshot_sha256")
+        ),
     )
     q = request.GET.get("q")
     constructs = apply_search(

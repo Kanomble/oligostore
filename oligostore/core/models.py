@@ -460,6 +460,8 @@ class CloningConstruct(AccessControllModel):
     validation_messages = models.JSONField(default=list, blank=True)
     detail_display_snapshot = models.JSONField(default=dict, blank=True)
     submission_id = models.UUIDField(null=True, unique=True, editable=False)
+    # NULL leaves pre-archive rows alone. Zero flags unversioned archive evidence.
+    archive_version = models.PositiveSmallIntegerField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
