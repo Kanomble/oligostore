@@ -1,0 +1,29 @@
+name: oligostore-operations
+
+services:
+  rehearsal-db:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: rehearsal
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  checks:
+    build:
+      context: ./oligostore
+      dockerfile: Dockerfile.operations
+    depends_on:
+      rehearsal-db:
+        condition: service_healthy
+    environment:
+      DJANGO_DEBUG: "True"
+      POSTGRES_HOST: rehearsal-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: rehearsal
+      POSTGRES_DB: postgres
+    command: ["python", "manage.py", "test", "core.tests.operations.restore", "-v", "2"]

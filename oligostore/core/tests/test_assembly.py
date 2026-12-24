@@ -218,8 +218,9 @@ class UnsupportedPreviewTests(TestCase):
             cloning_exports.build_cloning_construct_record(saved)
 
 
-class ArchiveIntegrityTests(TestCase):
+class ArchiveFixtureMixin:
     def setUp(self):
+        super().setUp()
         media = tempfile.TemporaryDirectory()
         self.addCleanup(media.cleanup)
         self.enterContext(self.settings(MEDIA_ROOT=media.name))
@@ -261,6 +262,8 @@ class ArchiveIntegrityTests(TestCase):
         self.download = reverse("cloning_construct_download_genbank", args=[self.saved.pk])
         self.save = reverse("cloning_construct_save_sequence_file", args=[self.saved.pk])
 
+
+class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
     def test_comparison_rechecks_both_permissions_and_integrity(self):
         choose = reverse("choose_comparison", args=[self.saved.pk])
         self.assertContains(self.client.get(self.detail), choose)

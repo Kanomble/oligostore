@@ -1,0 +1,10 @@
+FROM python:3.11-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-15
+COPY requirements.txt .
+RUN python -m pip install --no-cache-dir -r requirements.txt
+COPY manage.py .
+COPY oligostore/ oligostore/
+COPY core/ core/
+COPY static/ static/
