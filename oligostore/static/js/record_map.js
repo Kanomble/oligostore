@@ -3,7 +3,8 @@ const RecordMap = (() => {
   "use strict";
   const {clamp, point, arc, arrow, angle, position, layout, ticks, labels} = RecordMapLayout;
   const colors = {primer_bind:"#873cb0", CDS:"#087f79", gene:"#3563ba", promoter:"#b05425",
-    repeat_region:"#bc640f", misc_feature:"#7059ae", source:"#63768a", terminator:"#ae3869"};
+    repeat_region:"#bc640f", misc_feature:"#7059ae", source:"#63768a", terminator:"#ae3869",
+    saved_product:"#475ba5"};
   const color = f => f.color || colors[f.type] || "#407e9b";
   function add(parent, tag, attrs, text) {
     const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
@@ -24,7 +25,7 @@ const RecordMap = (() => {
   function target(parent, f, view, primary=true) {
     const desc = f.label + " · " + view.locationText(f);
     const group = add(parent,"g",{class:"map-target" + (view.chosen?.key===f.key ? " is-selected" : ""),
-      ...(primary ? {role:"button",tabindex:0,"data-feature":f.key,"aria-label":desc,
+      ...(primary ? {role:"button",tabindex:0,[view.historical ? "data-product" : "data-feature"]:f.key,"aria-label":desc,
         "aria-pressed":view.chosen?.key===f.key} : {"aria-hidden":"true"})});
     add(group,"title",{},desc);
     group.onclick = () => view.select(f.start,f.end,f);
@@ -92,13 +93,14 @@ const RecordMap = (() => {
     const compact = w < 590;
     const pitch = compact ? 17 : 22;
     const maxTracks = compact ? 4 : 6;
-    const packed = layout(features,chosen?.key,n,maxTracks,n/640);
+    const pack = view.historical ? RecordMapLayout.savedLayout : layout;
+    const packed = pack(features,chosen?.key,n,maxTracks,n/640);
     const depth = Math.max(1,packed.count) * pitch + 12 + (view.overlay ? 21 : 0);
     const r = Math.max(90,Math.min(w * .21, w * .5 - depth - (compact ? 45 : 116),
       (view.expanded ? 320 : 248) - depth));
     const outer = r + depth;
     const h = Math.round(2 * outer + 52);
-    svg.setAttribute("viewBox",[-w/2,-h/2,w,h+(view.overlay ? 20 : 0)].join(" "));
+    svg.setAttribute("viewBox",[-w/2,-h/2,w,h+(view.historical ? 34 : view.overlay ? 20 : 0)].join(" "));
     const ang = edge => angle(edge,n,rotation);
     const line = (parent, radius, a, b, attrs) => add(parent,"path",{
       d:"M"+point(a,radius)+arc(radius,a,b),fill:"none",...attrs});
@@ -125,7 +127,10 @@ const RecordMap = (() => {
         }
       }
     }
-    highlight(parts(view.current));
+    if (view.historical) {
+      // Draw a single continuous selection, with handles only at the two saved ends.
+      if (chosen) highlight([[chosen.start, chosen.end + (chosen.start>chosen.end ? n : 0)]]);
+    } else highlight(parts(view.current));
     if (first!==1 || last!==n) {
       line(svg,r-6,ang(first-1),ang(last),{stroke:"#275abd","stroke-width":4,"stroke-dasharray":"4 2"});
     }
@@ -135,6 +140,10 @@ const RecordMap = (() => {
     add(name,"title",{},view.name);
     text(0,14,"map-length",n.toLocaleString()+" bp");
     text(0,34,"map-topology","CIRCULAR");
+    if (view.historical) {
+      text(0,h/2+2,"product-caption",view.historical+" · "+packed.items.length+" shown");
+      text(0,h/2+20,"product-caption","Current scale · original revision and topology unverified");
+    }
 
     const sides = [[],[]];
     let inside = 0;
@@ -144,7 +153,12 @@ const RecordMap = (() => {
       const half = compact ? 6 : 8;
       for (const [start,end,strand] of spans) {
         const a = ang(start), b = ang(end);
-        add(group,"path",{d:arrow(radius,a,b,strand,half),fill:color(f),class:"map-arrow"});
+        const fill = view.historical && chosen===f ? "#08766d" : color(f);
+        add(group,"path",{d:arrow(radius,a,b,strand,half),fill,class:"map-arrow"});
+        if (view.historical && (b-a)*radius<4) {
+          const [cx,cy] = point((a+b)/2,radius);
+          add(group,"circle",{cx,cy,r:3,fill});
+        }
         if ((b-a)*radius < 10) line(group,radius,a,b,{stroke:"transparent","stroke-width":12,"stroke-linecap":"round"});
       }
       const [start,end] = spans.reduce((prev,cur) => cur[1]-cur[0] > prev[1]-prev[0] ? cur : prev);
@@ -235,12 +249,17 @@ const RecordMap = (() => {
   }
 
   function draw(svg, view, round) {
-    const previous = svg.contains(document.activeElement) && document.activeElement.dataset.feature;
+    const attr = view.historical ? "data-product" : "data-feature";
+    const previous = svg.contains(document.activeElement) && document.activeElement.getAttribute(attr);
     const previousReport = svg.contains(document.activeElement) && document.activeElement.dataset.report;
     svg.replaceChildren();
     const plot = round ? circular(svg,view) : linear(svg,view);
-    if (previous) svg.querySelector('[data-feature="'+previous+'"]')?.focus({preventScroll:true});
+    if (previous) svg.querySelector('['+attr+'="'+previous+'"]')?.focus({preventScroll:true});
     if (previousReport) svg.querySelector('[data-report="'+previousReport+'"]')?.focus({preventScroll:true});
+    if (view.historical) {
+      svg.onpointerdown = svg.onpointermove = svg.onpointercancel = svg.onpointerup = null;
+      return plot;
+    }
     const pointer = event => new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
     let anchor;
     svg.onpointerdown = e => {

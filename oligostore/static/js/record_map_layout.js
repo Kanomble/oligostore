@@ -59,6 +59,16 @@ const RecordMapLayout = (() => {
     return {items, omitted, count: lanes.length};
   }
 
+  // Keep saved intervals in their original lanes unless a hidden one is selected.
+  function savedLayout(features, selected, n, limit, gap) {
+    const packed = layout(features,null,n,limit,gap);
+    if (!selected) return packed;
+    const visible = packed.items.find(item=>item.f.key===selected);
+    if (!visible) return layout(features,selected,n,limit,gap);
+    visible.priority = 0;
+    return packed;
+  }
+
   // Reserve slots for higher-priority labels first. Preserve angular order
   // on each side so connectors stay in the same order as their anchors.
   function labels(candidates, top, bottom, spacing) {
@@ -109,6 +119,6 @@ const RecordMapLayout = (() => {
     return "M" + point(a,r+half) + arc(r+half,a,neck) + tip +
       "L" + point(neck,r-half) + arc(r-half,neck,a) + "Z";
   }
-  return {mod, clamp, parts, point, angle, position, ticks, segments, layout, labels, intervalGroups, arc, arrow};
+  return {mod, clamp, parts, point, angle, position, ticks, segments, layout, savedLayout, labels, intervalGroups, arc, arrow};
 })();
 if (typeof module !== "undefined") module.exports = RecordMapLayout;

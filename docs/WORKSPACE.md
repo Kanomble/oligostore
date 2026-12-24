@@ -63,7 +63,7 @@ server checks every file, region request and write independently.
 | Annotations | Filter by label, type, notes or origin and sort by position, label, type or strand |
 | Primers | Existing annotations and accessible saved analysis rows with recording dates |
 | Restrictions | Current linear window report and a synchronized overlay on circular records |
-| PCR records | Accessible stored products, owners, dates and links to projects |
+| PCR records | Saved intervals on a separate circular map, owners, dates and links to projects |
 | History | Import metadata, current checksum and up to 50 recorded changes for this identifier |
 
 Unknown topology uses a labeled linear display. Only a record explicitly
@@ -75,11 +75,11 @@ identifiers disable both local feature attribution and editing.
 
 | Circular report | Saved PCR records |
 | --- | --- |
-| [![Circular report](screenshots/map-report.png)](screenshots/map-report.png) | [![Saved records](screenshots/saved-records.png)](screenshots/saved-records.png) |
+| [![Circular report](screenshots/map-report.png)](screenshots/map-report.png) | [![Saved intervals](screenshots/map-products.png)](screenshots/map-products.png) |
 
-These examples use a synthetic record and invented report rows to exercise
-the interface. The [earlier table view](screenshots/window-report.png)
-shows the layout before the overlay.
+These examples use synthetic data. Compare the earlier
+[report table](screenshots/window-report.png) and
+[product directory](screenshots/saved-records.png).
 
 **Restrictions** requests the existing report for the visible linear window
 of up to 600 bases. Its badge identifies the window. Search names, change
@@ -119,6 +119,29 @@ Open the product name to inspect its accessible relationships, or a
 project name to open its inventory. The list shows up to five authorized
 project links per row. The record page offers further navigation.
 
+For an available circular record, **Show map** displays the current page
+of saved intervals on the current record's scale. The original revision
+and topology were not stored. The map uses the saved one-based inclusive
+start and end. An end below the start wraps through position 1 on this
+display. The recorded product length is a separate field and can differ
+from the displayed span. Bounds outside the current record stay in the
+directory without an arc. Linear records retain the directory alone.
+
+Select an arc, its label or the table's interval button to inspect the
+same product. Keyboard users can focus an arc and press Enter or Space.
+Overlaps occupy up to six tracks, or four on narrow displays. Use the
+inspector list to bring a hidden interval onto the map. A small dot makes
+very short intervals visible. The selected interval turns teal. Selection
+leaves current annotations and the nucleotide selection unchanged.
+
+Rotation, focus, selection and map visibility reuse the authorized page.
+Hiding the map exits focus mode.
+The PNG includes page scope, the number drawn and a provenance warning.
+The URL retains the filter, order, page, map visibility and selected
+product ID. Returning to the tab checks access again and restores only
+a selection present on that page. Changing the search, order or page
+clears the previous intervals and discards late responses.
+
 **Primers** distinguishes imported annotations, local primer features and
 saved analysis results. The table and inspector display a recording date
 for results that have one. These results have no recorded source revision.
@@ -135,11 +158,11 @@ The original analysis is not repeated when opening the tab.
 | Site display | Current page of reported intervals on a separate circular track with grouped labels, keyboard selection and a scope caption |
 | Fragment summary | No fragment predictions or inferred missing results |
 | PCR inputs, analysis and preview | No temporary inputs, new analysis or predicted product overlays |
-| Product management | Read-only saved record directory with authorized project links. Existing product pages and project management remain available |
+| Product management | Read-only directory, circular view of stored intervals, synchronized inspector and authorized project links |
 | Primer design and candidate transfer | No new design, preview, transfer or candidate saving workflow |
 | Existing primer records | Recording dates, source uncertainty and permission-scoped record links |
 | Layout and state | Dedicated tabs, contextual inspector, URL filters, cancellation and scoped requests |
-| Integrity and caching | No migration, archive change or new biological calculation cache. Local display actions reuse only the active report |
+| Integrity and caching | No migration or archive change. Local display actions reuse the active report or saved product page |
 | Regression coverage | Synthetic report review, saved records, permissions and navigation. No end-to-end simulation of unimplemented workflows |
 
 ### Annotation permissions and coordinates
@@ -350,18 +373,18 @@ replaces the last map entry. Local rows stream in batches of 256.
 
 ## Verification and limits
 
-Local verification on 24 December 2026 passed all 303 tests across the
+Local verification on 24 December 2026 passed all 309 tests across the
 three suites. The clean-image Django run repeats the application tests.
 
 | Check | Result |
 | --- | --- |
-| Django with local media and shared caching enabled | 253 passed |
-| JavaScript | 20 passed |
+| Django with local media and shared caching enabled | 254 passed |
+| JavaScript | 21 passed |
 | Isolated PostgreSQL and media recovery | 1 passed |
 | Redis reuse across independent Python processes | 1 passed |
-| Live Chromium | 16 passed |
-| Live WebKitGTK | 12 passed |
-| Clean-image Django | 247 passed, 6 local-media tests skipped |
+| Live Chromium | 18 passed |
+| Live WebKitGTK | 14 passed |
+| Clean-image Django | 248 passed, 6 local-media tests skipped |
 | System check, migration drift and unapplied migrations | Clean |
 | Read-only development archive check | 1 verified, 0 damaged |
 
@@ -383,8 +406,9 @@ Both also checked local filtering, sorting, paging and selection of
 synthetic report rows with one request per active window. The overlay
 tests cover grouped diamonds, mouse and keyboard interaction, rotation,
 layer visibility, linear record fallback and delayed network responses.
-The directory
-tests covered searching for a saved product and opening its record.
+The directory tests cover opening a saved record, crossing the origin,
+restoring selection, hiding unavailable intervals, discarding delayed
+responses and removing the map after access is revoked.
 Backend tests covered file, product and project grants, changed revisions,
 duplicate identifiers, saved analysis dates and report access after
 source replacement or permission revocation.

@@ -23,7 +23,12 @@
       drawMap();
     }
   });
-  const products = createRecordProducts(data,cell,address);
+  const defaultMapLabel = map.getAttribute("aria-label");
+  const products = createRecordProducts(data,cell,address,()=>{
+    if (tab==="products" && expanded && !products.mapView) setExpanded(false);
+    else if (tab==="products") drawMap();
+    else if (map.classList.contains("historical")) map.replaceChildren();
+  });
   function address(push = false) {
     const url = new URL(window.location);
     const p = url.searchParams;
@@ -98,28 +103,34 @@
     $("viewport").textContent=a+"–"+b+" · "+size(a,b).toLocaleString()+" bp";
   }
   let plottedWidth = 0, redraw;
+  function annotationMapView() {
+    const visible = data.pages ? data.mapFeatures : filtered();
+    const features = visible.filter(f=>f.key!==chosen?.key);
+    if (chosen && enabled(chosen) && visible.some(f=>f.key===chosen.key)) features.unshift(chosen);
+    const overlay = tab==="restrictions" ? report.overlay : null;
+    return {first,last,chosen,overlay,parts,locationText,features,current:current(),select,preview};
+  }
   function drawMap() {
     cancelAnimationFrame(redraw);
+    const saved = tab==="products" && products.mapView;
+    if (tab==="products") $("range-tools").hidden = $("map-panel").hidden = !saved;
+    map.classList.toggle("historical",!!saved);
+    map.setAttribute("aria-label",saved ? "Saved intervals on the current scale. Source revision unverified." : defaultMapLabel);
     if ($("map-panel").hidden) {
       map.replaceChildren();
       $("detail-map").replaceChildren();
       return;
     }
     plottedWidth = map.clientWidth;
-    const visible = data.pages ? data.mapFeatures : filtered();
-    const features = visible.filter(f=>f.key!==chosen?.key);
-    if (chosen && enabled(chosen) && visible.some(f=>f.key===chosen.key)) features.unshift(chosen);
-    const overlay = tab==="restrictions" ? report.overlay : null;
-    const view = {n, name:$("record-name").textContent, first, last, chosen, rotation, expanded, overlay,
-      parts, locationText, features, current:current(), select, preview};
+    const view = {n, name:$("record-name").textContent, rotation, expanded, ...(saved || annotationMapView())};
     const plot = RecordMap.draw(map,view,data.circular);
     const detail = $("map-detail");
-    detail.hidden = !data.circular || circle();
+    detail.hidden = !!saved || !data.circular || circle();
     if (!detail.hidden) RecordMap.draw($("detail-map"),view,false);
-    const omitted = (data.omitted || 0)+plot.omitted;
+    const omitted = (saved ? 0 : data.omitted || 0)+plot.omitted;
     $("map-coverage").textContent = [
       plot.grouped ? "Select a grouped diamond again to review the next row" : "",
-      omitted ? omitted+" omitted · filter or zoom" : "",
+      omitted ? omitted+(saved ? " omitted · select from the list to show" : " omitted · filter or zoom") : "",
       plot.hidden ? plot.hidden+" labels hidden" : "",
       !detail.hidden && data.pages ? "Annotations in detail range only" : "",
     ].filter(Boolean).join(" · ");

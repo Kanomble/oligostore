@@ -288,6 +288,114 @@ class WorkspaceBrowserMixin:
         self.assertIn("Record collection", self.element(".os-graph").text)
         self.assertEqual(PCRProduct.objects.count(), 1)
 
+    def test_saved_product_map(self):
+        source = circular_example(self.viewer)
+        project = Project.objects.create(name="Atlas collection", creator=self.viewer)
+        project.users.add(self.viewer)
+        for label, start, end, size in [
+            ("Legacy copy", 6200, 6900, 701), ("West", 3900, 5260, 1361),
+            ("South", 2770, 4430, 1661), ("East", 990, 2400, 1411),
+            ("North", 310, 1610, 1301), ("Boundary", 5670, 680, 1411),
+        ]:
+            item = PCRProduct.objects.create(creator=self.viewer, sequence_file=source, record_id="Atlas-04",
+                                             name=label, start=start, end=end, sequence="N"*size)
+            project.pcr_products.add(item)
+        self.visit("workspace_file", source.pk)
+        self.element('#record-map [data-feature="i0"]').send_keys(Keys.ENTER)
+        original = self.element("#selected-label").text
+        self.browser.execute_script("""
+            const fetch = window.fetch;
+            window.requests = 0;
+            window.fetch = (...args) => { window.requests++; return fetch(...args); };
+        """)
+        self.element("[data-tab=products]").click()
+        marker = f'#record-map [data-product="{item.pk}"]'
+        self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, marker)))
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "[data-product]")), 5)
+        self.assertIn("Outside current bounds", self.element("#products-rows").text)
+        self.assertIn("unverified", self.element(".product-caption:last-of-type").text)
+        self.assertFalse(self.element("#select-range").is_displayed())
+        self.assertFalse(self.element("#map-legend").is_displayed())
+        self.element(marker).send_keys(Keys.ENTER)
+        self.assertIn("5670–680 · crosses origin", self.element("#product-summary").text)
+        self.assertIn("Atlas collection", self.element("#product-summary").text)
+        self.assertIn("Boundary", self.element("#products-rows [aria-selected=true]").text)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, ".selection-arcs path")), 1)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, ".selection-arcs circle")), 2)
+        self.assertIn(f"product={item.pk}", self.browser.current_url)
+        if destination := os.environ.get("PRODUCT_SCREENSHOT"):
+            self.browser.set_window_size(1580, 1220)
+            self.browser.execute_async_script("const done=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(()=>done()));")
+            self.assertTrue(self.browser.save_screenshot(destination))
+            self.browser.set_window_size(1360, 980)
+        self.element("#rotate-right").click()
+        self.assertEqual(self.element(marker).get_attribute("aria-pressed"), "true")
+        self.element("#expand-map").click()
+        self.assertIn("map-focus", self.element("#viewer-grid").get_attribute("class"))
+        self.element("#products-visible").click()
+        self.assertNotIn("map-focus", self.element("#viewer-grid").get_attribute("class"))
+        self.assertFalse(self.element("#map-panel").is_displayed())
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-product]"))
+        self.element("#products-rows tr:nth-child(2) button").click()
+        self.element("#products-visible").click()
+        self.assertIn("North", self.element("#product-summary").text)
+        self.assertIn("North", self.element("[data-product][aria-pressed=true]").get_attribute("aria-label"))
+        self.assertEqual(self.browser.execute_script("return window.requests"), 1)
+        self.element("[data-tab=map]").click()
+        self.assertEqual(self.element("#selected-label").text, original)
+        self.assertTrue(self.element("#map-legend").is_displayed())
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-product]"))
+        self.browser.back()
+        self.wait.until(lambda driver: "North" in self.element("#product-summary").text)
+        self.element("#products-query").send_keys("Legacy")
+        self.wait.until(lambda driver: "1 total" in self.element("#products-count").text)
+        self.assertFalse(self.element("#map-panel").is_displayed())
+        self.assertFalse(self.element("#product-review").is_displayed())
+        self.assertNotIn("product=", self.browser.current_url)
+
+    def test_saved_product_map_drops_stale_pages_and_revoked_records(self):
+        source = circular_example(self.viewer)
+        PCRProduct.objects.bulk_create([
+            PCRProduct(creator=self.viewer, sequence_file=source, record_id="Atlas-04",
+                       name=f"Item {i:02}", start=1, end=50, sequence="N"*50, length=50)
+            for i in range(21)
+        ])
+        self.visit("workspace_file", source.pk)
+        self.browser.execute_script("""
+            const fetch = window.fetch;
+            window.fetch = async (url, opts) => {
+              const response = await fetch(url);
+              if (!window.releasePage) {
+                const result = await response.json();
+                return new Promise(resolve=>{
+                  window.releasePage = ()=>resolve({ok:true,json:async()=>result});
+                });
+              }
+              return response;
+            };
+        """)
+        self.element("[data-tab=products]").click()
+        self.wait.until(lambda driver: driver.execute_script("return !!window.releasePage"))
+        self.element("#products-query").send_keys("Item 00")
+        self.wait.until(lambda driver: "1 total" in self.element("#products-count").text)
+        self.browser.execute_async_script("""
+            const done=arguments[0];
+            window.releasePage();
+            requestAnimationFrame(()=>requestAnimationFrame(()=>done()));
+        """)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "[data-product]")), 1)
+        self.assertIn("Filtered intervals", self.element(".product-caption").text)
+        self.element("#products-rows button").click()
+        self.assertIn("Item 00", self.element("#product-summary").text)
+        self.element("[data-tab=map]").click()
+        source.uploaded_by = User.objects.create_user(username="replacement")
+        source.save(update_fields=["uploaded_by"])
+        source.users.clear()
+        self.browser.back()
+        self.wait.until(lambda driver: "unavailable" in self.element("#products-status").text)
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-product], #products-rows tr"))
+        self.assertFalse(self.element("#product-review").is_displayed())
+
     def test_drag_rotated_interval(self):
         source = circular_example(self.viewer)
         self.visit("workspace_file", source.pk)

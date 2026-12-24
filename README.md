@@ -26,8 +26,12 @@ records. Select a diamond or a row to inspect the same reported interval.
 The [overlay](docs/screenshots/map-report.png) follows the filtered table page.
 It covers a linear window of up to 600 bases and can miss results at the
 window edges and circular origin. Diamonds mark interval centers only.
+
 **PCR records** lists accessible stored products referencing the selected
-file and identifier. **Primers** shows recording dates on saved analysis
+file and identifier. On circular records, select a [saved interval](docs/screenshots/map-products.png)
+on the map or in the table to review its owner, date, length and project links.
+The map uses the current scale. The original source revision and topology
+are unknown. **Primers** shows recording dates on saved analysis
 rows. See [reviewing existing results](docs/WORKSPACE.md#reviewing-existing-results)
 for the scope and provenance of these records.
 

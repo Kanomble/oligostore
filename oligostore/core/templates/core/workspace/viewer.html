@@ -50,8 +50,24 @@
         {% if record.annotations.organism %}<p>Organism · {{ record.annotations.organism }}</p>{% endif %}
         {% if record.annotations.molecule_type %}<p>Molecule · {{ record.annotations.molecule_type }}</p>{% endif %}
       </div>
+      <section data-views="products" class="viewer-report" id="saved-products" aria-labelledby="products-title" hidden>
+        <header><h2 id="products-title">Saved PCR products</h2><span class="os-badge">Stored records</span></header>
+        <p class="os-note">{% if selection.ambiguous %}The identifier is ambiguous or missing. Saved records cannot be attributed to this entry.
+          {% else %}These records reference this file and the identifier <strong>{{ record.id }}</strong>.
+          The original file revision was not recorded. {% if selection.circular and selection.available %}Intervals use the current circular scale. Original topology is unknown.{% endif %}{% endif %}</p>
+        <div class="os-tools" {% if selection.ambiguous %}hidden{% endif %}>
+          <input id="products-query" type="search" maxlength="100" placeholder="Find a saved product" aria-label="Search saved product names">
+          <select id="products-order" aria-label="Sort saved products">
+            <option value="recent">Newest first</option><option value="name">Name · A to Z</option>
+          </select>
+          {% if selection.circular and selection.available %}
+          <label><input id="products-visible" type="checkbox" checked> Show map</label>
+          {% endif %}
+          <output id="products-count"></output>
+        </div>
+      </section>
       <div data-views="map sequence annotations primers restrictions overview" class="os-tools" id="range-tools">
-        <div class="map-buttons">
+        <div class="map-buttons" data-views="map sequence annotations primers restrictions overview">
           <button class="os-btn" id="previous" aria-label="Pan left" title="Pan left">←</button>
           <button class="os-btn" id="next" aria-label="Pan right" title="Pan right">→</button>
           <button class="os-btn" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
@@ -59,7 +75,7 @@
           <button class="os-btn" id="fit" title="Fit whole record">Fit</button>
         </div>
         {% if selection.circular %}
-        <div class="map-buttons" data-views="overview map annotations primers restrictions">
+        <div class="map-buttons" data-views="overview map annotations primers restrictions products">
           <button class="os-btn" id="rotate-left" aria-label="Rotate left 15 degrees" title="Rotate left 15°">
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v6h6 M3 9a7 7 0 1 1 2 6"/></svg>
           </button>
@@ -69,8 +85,8 @@
           </button>
         </div>
         {% endif %}
-        <output id="viewport"></output>
-        <div class="map-buttons map-options" data-views="overview map annotations primers{% if selection.circular %} restrictions{% endif %}">
+        <output id="viewport" data-views="map sequence annotations primers restrictions overview"></output>
+        <div class="map-buttons map-options" data-views="overview map annotations primers{% if selection.circular %} restrictions products{% endif %}">
           <button class="os-btn" id="expand-map" aria-pressed="false" title="Toggle focus mode (Esc to exit)">
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5 M12 3h5v5 M3 12v5h5 M12 17h5v-5"/></svg>
             <span>Focus</span>
@@ -91,12 +107,12 @@
       </div>
       <div data-views="overview map annotations primers{% if selection.circular %} restrictions{% endif %}" id="map-panel">
         <svg id="record-map" class="record-plot" viewBox="0 0 760 240" aria-label="Record map. Select a feature or drag along the backbone to select a region."></svg>
-        <div id="map-status"><span>{% if selection.circular %}Drag clockwise on the ring to select{% else %}Drag across the ruler to select{% endif %}</span><output id="map-coverage"></output></div>
+        <div id="map-status"><span data-views="products" hidden>Select an interval to inspect its saved record</span><span data-views="overview map annotations primers restrictions">{% if selection.circular %}Drag clockwise on the ring to select{% else %}Drag across the ruler to select{% endif %}</span><output id="map-coverage"></output></div>
         <div id="map-detail" hidden>
           <small>Linear detail</small>
           <svg id="detail-map" class="record-plot" aria-label="Linear detail of zoomed interval"></svg>
         </div>
-        <div id="map-legend" class="os-tools"></div>
+        <div id="map-legend" data-views="overview map annotations primers restrictions" class="os-tools"></div>
       </div>
       <div data-views="sequence map annotations primers" id="sequence-panel">
         <div class="os-tools"><strong>Nucleotides</strong><span id="sequence-range"></span>
@@ -117,20 +133,9 @@
         <div class="os-tools"><button class="os-btn" id="less">Previous</button><button class="os-btn" id="more">Next</button></div>
       </div>
       {% if not selection.circular %}{% include "core/workspace/window_report.html" %}{% endif %}
-      <section data-views="products" class="viewer-report" id="saved-products" aria-labelledby="products-title" hidden>
-        <header><h2 id="products-title">Saved PCR products</h2><span class="os-badge">Stored records</span></header>
-        <p class="os-note">{% if selection.ambiguous %}The identifier is ambiguous or missing. Saved records cannot be attributed to this entry.
-          {% else %}These records reference this file and the identifier <strong>{{ record.id }}</strong>.
-          The original file revision was not recorded. Open a product for its accessible relationships.{% endif %}</p>
-        <div class="os-tools" {% if selection.ambiguous %}hidden{% endif %}>
-          <input id="products-query" type="search" maxlength="100" placeholder="Find a saved product" aria-label="Search saved product names">
-          <select id="products-order" aria-label="Sort saved products">
-            <option value="recent">Newest first</option><option value="name">Name · A to Z</option>
-          </select>
-          <output id="products-count"></output>
-        </div>
+      <section data-views="products" class="viewer-report" aria-label="Product directory" hidden>
         <div class="os-scroll" {% if selection.ambiguous %}hidden{% endif %}>
-          <table aria-label="Saved products"><thead><tr><th>Product</th><th>Length</th><th>Owner</th><th>Saved</th><th>Projects</th></tr></thead>
+          <table aria-label="Saved products"><thead><tr><th>Product</th>{% if selection.circular and selection.available %}<th>Saved interval</th>{% endif %}<th>Length</th><th>Owner</th><th>Saved</th><th>Projects</th></tr></thead>
             <tbody id="products-rows"></tbody>
           </table>
         </div>
@@ -150,6 +155,11 @@
     </section>
     <aside class="os-inspector" id="inspector">
       <div data-views="products" hidden>
+        <div id="product-review" hidden>
+          <label for="product-choice">Saved intervals on this page</label>
+          <select id="product-choice"></select>
+          <div id="product-summary" aria-live="polite"></div>
+        </div>
         <small>Source reference</small><h2>{{ record.id }}</h2>
         <p>Record {{ selection.number }} · {{ data.length }} bp</p>
         <p>Links use the stored file and identifier. Project membership and sharing are checked separately.</p>

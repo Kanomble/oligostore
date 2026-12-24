@@ -71,6 +71,19 @@ test("track conflicts across the seam and dense selections obey the budget", () 
   assert.equal(packed.items.length,6);
 });
 
+test("saved intervals stay in place and hidden rows can claim a track", () => {
+  const rows = [{key:"a",start:1,end:30},{key:"b",start:90,end:5},{key:"c",start:98,end:8}];
+  const initial = map.savedLayout(rows,null,100,2,0);
+  const selected = map.savedLayout(rows,"b",100,2,0);
+  assert.deepEqual(initial.items.map(item=>item.lane),selected.items.map(item=>item.lane));
+  assert.equal(selected.items[1].f.key,"b");
+  assert.equal(selected.items[1].priority,0);
+  assert.deepEqual(selected.items[1].spans,[[89,105,undefined]]);
+  const revealed = map.savedLayout(rows,"c",100,2,0);
+  assert.equal(revealed.items[0].f.key,"c");
+  assert.equal(revealed.omitted,1);
+});
+
 test("external labels keep order and spacing, reserving room for selection", () => {
   const input = Array.from({length:120},(_,i)=>({y:97+i/80,priority:i===119?0:2,size:i+1}));
   const placed=map.labels(input,-100,100,20);

@@ -183,6 +183,7 @@ class WorkspaceTests(TestCase):
         self.assertEqual(response.json()["count"], 1)
         item = response.json()["rows"][0]
         self.assertEqual(item["label"], "Visible")
+        self.assertIsNone(item["interval"])  # Linear record
         self.assertEqual(item["url"], reverse("workspace_record", args=["product", shared.pk]))
         self.assertEqual([p["label"] for p in item["projects"]], ["Granted project"])
         self.assertNotContains(response, "NNNN")
@@ -195,6 +196,34 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.get(url, params).json()["count"], 0)
         self.source.users.clear()
         self.assertEqual(self.client.get(url, params).status_code, 404)
+
+    def test_saved_intervals_use_only_stored_positions_within_current_circle(self):
+        source = circular_example(self.owner)
+        source.users.add(self.reader)
+        data = self.client.get(reverse("workspace_file", args=[source.pk])).context["data"]
+        params = dict(record=1, revision=data["revision"])
+        items = {}
+        for label, start, end in [("Wrap", 6400, 1), ("Single", 1, 1), ("Full", 1, 6400),
+                                  ("Zero", 0, 1), ("Past", 1, 6401), ("Negative", 1, -2),
+                                  ("Private", 1, 100)]:
+            item = PCRProduct.objects.create(creator=self.owner, name=label, sequence_file=source,
+                                             record_id="Atlas-04", sequence="NNNN", start=start, end=end)
+            if label != "Private":
+                item.users.add(self.reader)
+                items[label] = item
+        self.client.force_login(self.reader)
+        response = self.client.get(data["products"], params)
+        self.assertNotContains(response, "NNNN")
+        rows = {row["label"]: row for row in response.json()["rows"]}
+        self.assertEqual(rows.keys(), items.keys())
+        self.assertEqual(rows["Wrap"]["length"], 4)
+        for name, item in items.items():
+            self.assertEqual(rows[name]["key"], str(item.pk))
+            expected = dict(start=item.start, end=item.end) if name in {"Wrap", "Single", "Full"} else None
+            self.assertEqual(rows[name]["interval"], expected)
+        items["Wrap"].users.clear()
+        self.assertNotContains(self.client.get(data["products"], params), "Wrap")
+        self.assertEqual(self.client.get(data["products"], dict(params, revision="old")).status_code, 409)
 
     def test_saved_record_paging_and_stale_or_ambiguous_source(self):
         url = self.data["products"]

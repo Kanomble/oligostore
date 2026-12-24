@@ -75,7 +75,7 @@ def features(request, pk):
 @require_safe
 @never_cache
 def products(request, pk):
-    """Stored links only. PCRProduct has no source revision for historical verification."""
+    """Bounds permit display only. Products have no historical revision or topology."""
     source = get_object_or_404(accessible_sequence_files(request.user), pk=pk)
     try:
         selected = select_record(source, request.GET.get("record"))
@@ -96,8 +96,11 @@ def products(request, pk):
         Prefetch("projects", queryset=projects[:6], to_attr="visible_projects"),
     )
     page = Paginator(saved, 20).get_page(request.GET.get("page"))
+    limit = len(selected.record.seq) if selected.circular and selected.available else 0
     rows = [{
-        "label": product.name, "url": link("product", product.pk),
+        "key": str(product.pk), "label": product.name, "url": link("product", product.pk),
+        "interval": ({"start": product.start, "end": product.end}
+                     if 1 <= product.start <= limit and 1 <= product.end <= limit else None),
         "owner": product.creator.get_username(), "date": product.created_at.date().isoformat(),
         "length": product.length,
         "projects": [{"label": project.name, "url": link("project", project.pk)}

@@ -80,7 +80,19 @@ body:has(.map-focus){overflow:hidden}
 .viewer-report .os-badge{font:600 12px Arial,sans-serif}
 .viewer-report tr:last-child td{border-bottom:0}
 #products-rows a{display:block;min-width:100px;margin-bottom:3px}
-#products-rows td:nth-child(4){white-space:nowrap}
+#products-rows td:nth-last-child(2){white-space:nowrap}
+#products-rows tr[aria-selected=true]{background:#e8f7f4;box-shadow:inset 4px 0 #08766d}
+#saved-products label{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+#saved-products input[type=checkbox]{flex:none;width:auto;accent-color:#08766d}
+#product-review{border-bottom:1px solid var(--line);margin-bottom:16px;padding-bottom:16px}
+#product-choice{width:100%;margin:6px 0 12px}
+#product-summary{padding:10px 12px;background:#eff6fa;border-left:3px solid #08766d;overflow-wrap:anywhere}
+#product-summary strong{color:#07675f;font-variant-numeric:tabular-nums}
+#product-summary a{display:block;margin-top:8px}
+.record-plot.historical{cursor:default;touch-action:auto}
+.record-plot.historical .map-target:focus-visible{outline:none}
+.record-plot.historical .map-target:focus-visible .map-arrow{stroke:#152e43;stroke-width:3;stroke-dasharray:5 3}
+.record-plot .product-caption{font:600 12px Arial,sans-serif;fill:#445489}
 #products-rows td:nth-child(2){min-width:68px}
 #viewer .os-tabs button{padding-inline:8px}
 #report-notice{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 16px;font-size:12px;background:#fff7ec;border-top:1px solid #f0dfc0}
