@@ -1,5 +1,5 @@
 /* One bounded sequence window per viewer. Discard responses after navigation. */
-function createRecordSequence(data, cell, select) {
+function createRecordSequence(data, cell, report) {
   "use strict";
   const $ = id => document.getElementById(id);
   const {clamp} = RecordMapLayout;
@@ -11,20 +11,25 @@ function createRecordSequence(data, cell, select) {
     $("view-message").textContent="";
   }
   let latestWindow = {start:1, text:data.initial};
-  async function render({tab, first, last, pageStart, intervals}) {
+  async function render({tab, first, last, pageStart, intervals, selection}) {
     cancel();
     const id = generation;
     const sites = tab === "restrictions";
     const bases = $("bases");
-    const rows = $("sites");
     const a = last-first+1 <= 600 ? first : clamp(pageStart, first, last);
     const b = Math.min(a + 599,last);
     $("back-page").disabled = a===first;
     $("forward-page").disabled = b===last;
     $("sequence-range").textContent = a+"–"+b;
-    bases.replaceChildren(); rows.replaceChildren();
-    if (!data.available || (!sites && $("sequence-panel").hidden)) return;
-    if (sites) $("viewport").textContent = a+"–"+b+" of "+n;
+    bases.replaceChildren();
+    if (sites) {
+      $("viewport").textContent = a+"–"+b+" of "+n;
+      const key = [data.number,data.revision,a,b].join("/");
+      if (!report.begin(key,a,b,data.available,selection)) return;
+    } else {
+      report.leave();
+      if (!data.available || $("sequence-panel").hidden) return;
+    }
     let text = b<=data.initial.length ? data.initial.slice(a-1,b) : "";
     if (!text && latestWindow.start<=a && latestWindow.start+latestWindow.text.length>b) {
       text=latestWindow.text.slice(a-latestWindow.start,b-latestWindow.start+1);
@@ -33,7 +38,7 @@ function createRecordSequence(data, cell, select) {
       controller = new AbortController();
       const rangeEnd = sites ? b : Math.min(a+data.window-1,n);
       const p = new URLSearchParams({record:data.number, revision:data.revision,start:a,end:rangeEnd,sites:sites?1:0});
-      $("view-message").textContent = "Loading window…";
+      if (!sites) $("view-message").textContent = "Loading window…";
       try {
         const response = await fetch(data.region+"?"+p,{signal:controller.signal});
         const result = await response.json();
@@ -41,18 +46,15 @@ function createRecordSequence(data, cell, select) {
         if (!response.ok) throw Error(result.error);
         $("view-message").textContent="";
         if (sites) {
-          if (!result.sites.length) cell(cell(rows,"tr"),"td","No sites reported for this window.");
-          result.sites.forEach(site => {
-            const row = cell(rows,"tr");
-            cell(row,"td",site.enzyme);
-            cell(cell(row,"td"),"button",site.start+"–"+site.end).onclick=() => select(site.start,site.end);
-          });
+          report.show(result.sites,n);
           return;
         }
         latestWindow={start:a,text:result.sequence};
         text=result.sequence.slice(0,b-a+1);
       } catch (error) {
-        if (id===generation) $("view-message").textContent="Window unavailable. Reload to check the file and permissions.";
+        if (id!==generation) return;
+        if (sites) report.fail();
+        else $("view-message").textContent="Window unavailable. Reload to check the file and permissions.";
         return;
       }
     }

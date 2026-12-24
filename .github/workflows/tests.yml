@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: node --test oligostore/static/js/cloning_assembly_state.test.js oligostore/static/js/record_map_layout.test.js
+      - run: node --test oligostore/static/js/cloning_assembly_state.test.js oligostore/static/js/record_map_layout.test.js oligostore/static/js/record_window_report.test.js
   operations:
     runs-on: ubuntu-latest
     timeout-minutes: 20

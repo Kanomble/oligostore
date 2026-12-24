@@ -1,15 +1,18 @@
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Prefetch
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
 from ..access import accessible_sequence_files, editable_sequence_files
 from ..models import SequenceFeature, WorkspaceEvent
 from ..services.file_review import ImportUnavailable
 from ..services.sequence_records import extract_restriction_sites_in_range
-from ..services.workspace import remember
+from ..services.workspace import inventory, link, records, remember
 from ..services.workspace_annotations import (
     AnnotationForm, CATEGORIES, annotation_page, annotation_rows, needs_paging, select_record, snapshot,
 )
@@ -19,6 +22,7 @@ WINDOW = 4096
 
 @login_required
 @require_safe
+@never_cache
 def viewer(request, pk):
     source = get_object_or_404(accessible_sequence_files(request.user), pk=pk)
     try:
@@ -38,6 +42,7 @@ def viewer(request, pk):
         "editable": editable, "window": WINDOW,
         "initial": str(record.seq[:WINDOW]) if selected.available else "",
         "region": reverse("workspace_region", args=[pk]),
+        "products": reverse("workspace_saved_products", args=[pk]) if not selected.ambiguous else None,
     }
     if needs_paging(rows):
         payload["pages"] = reverse("workspace_features", args=[pk])
@@ -53,6 +58,7 @@ def viewer(request, pk):
 
 @login_required
 @require_safe
+@never_cache
 def features(request, pk):
     source = get_object_or_404(accessible_sequence_files(request.user), pk=pk)
     try:
@@ -67,6 +73,44 @@ def features(request, pk):
 
 @login_required
 @require_safe
+@never_cache
+def products(request, pk):
+    """Stored links only. PCRProduct has no source revision for historical verification."""
+    source = get_object_or_404(accessible_sequence_files(request.user), pk=pk)
+    try:
+        selected = select_record(source, request.GET.get("record"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Record unavailable."}, status=400)
+    if selected.ambiguous or request.GET.get("revision") != selected.revision:
+        return JsonResponse({"error": "Record ambiguous or changed. Reload the file."}, status=409)
+
+    term = request.GET.get("q", "").replace("\x00", "").strip()[:100]
+    projects = records(request.user, "project").only("name").order_by("name", "pk")
+    saved = inventory(request.user, "product").filter(
+        sequence_file=source, record_id=selected.record.id,
+    )
+    if term:
+        saved = saved.filter(name__icontains=term)
+    ordering = ("name", "pk") if request.GET.get("order") == "name" else ("-created_at", "-pk")
+    saved = saved.order_by(*ordering).prefetch_related(
+        Prefetch("projects", queryset=projects[:6], to_attr="visible_projects"),
+    )
+    page = Paginator(saved, 20).get_page(request.GET.get("page"))
+    rows = [{
+        "label": product.name, "url": link("product", product.pk),
+        "owner": product.creator.get_username(), "date": product.created_at.date().isoformat(),
+        "length": product.length,
+        "projects": [{"label": project.name, "url": link("project", project.pk)}
+                     for project in product.visible_projects[:5]],
+        "more_projects": len(product.visible_projects) > 5,
+    } for product in page]
+    return JsonResponse({"rows": rows, "page": page.number, "pages": page.paginator.num_pages,
+                         "count": page.paginator.count})
+
+
+@login_required
+@require_safe
+@never_cache
 def region(request, pk):
     source = get_object_or_404(accessible_sequence_files(request.user), pk=pk)
     try:

@@ -18,7 +18,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select, WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
-from core.models import CloningConstruct, Project, SequenceFeature, SequenceFile
+from core.models import CloningConstruct, PCRProduct, Project, SequenceFeature, SequenceFile
 from core.services.search_session import SearchUnavailable
 from core.tests.workspace_map_fixture import circular_example
 
@@ -131,6 +131,162 @@ class WorkspaceBrowserMixin:
         self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, '[data-feature="i0"]'))
         self.element("#feature-filter").send_keys("Index A")
         self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map [data-feature]")), 1)
+
+    def test_window_report_review_is_local_and_never_claims_absence(self):
+        source = circular_example(self.viewer)
+        rows = [dict(enzyme=f"Example {i}", start=11+i, end=12+i) for i in range(28)]
+        rows[0]["enzyme"] = "<em>Sample</em>"
+        for i, start in [(2, 585), (20, 580), (21, 490), (22, 480), (23, 380), (24, 283), (25, 181)]:
+            rows[i].update(start=start, end=start+1)
+        report = self.enterContext(patch("core.views.workspace_files.extract_restriction_sites_in_range",
+                                        side_effect=[rows, [], rows, None]))
+        self.visit("workspace_file", source.pk)
+        self.assertEqual(report.call_count, 0)
+        self.element("[data-tab=restrictions]").click()
+        self.wait.until(lambda driver: "25 of 28" in self.element("#report-count").text)
+        self.assertIn("1–600", self.element("#report-scope").text)
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "#sites em"))
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "#record-map em"))
+        def intervals():
+            return self.browser.find_elements(By.CSS_SELECTOR, "#record-map .report-interval")
+        self.assertEqual(len(intervals()), 25)
+        self.assertIn("page 1/2", self.element(".report-caption").text)
+        self.element("#report-next").click()
+        self.assertIn("26–28", self.element("#report-count").text)
+        self.assertEqual(len(intervals()), 3)
+        self.assertIn("page 2/2", self.element(".report-caption").text)
+        self.element("#report-query").send_keys("example 2")
+        Select(self.element("#report-order")).select_by_value("reverse")
+        self.assertEqual(self.element("#sites td").text, "Example 27")
+        self.element("#sites button").click()
+        self.assertEqual(self.element("#selected-label").text, "Example 27")
+        self.assertEqual(self.element("#select-range [name=start]").get_attribute("value"), "38")
+        self.assertEqual(len(intervals()), 9)
+        self.assertIn("Example 27", self.element("#record-map .report-target.is-selected title").get_attribute("textContent"))
+        if destination := os.environ.get("REPORT_SCREENSHOT"):
+            self.browser.set_window_size(1580, 1200)
+            try:
+                self.browser.execute_async_script(
+                    "const done=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(()=>done()));"
+                )
+                self.assertTrue(self.browser.save_screenshot(destination))
+            finally:
+                self.browser.set_window_size(1360, 980)
+        self.element("#report-query").send_keys("zz")
+        self.assertIn("match this filter", self.element("#report-status").text)
+        self.assertFalse(intervals())
+        self.element("#report-clear").click()
+        self.assertEqual(report.call_count, 1)
+        self.element("#next").click()
+        self.wait.until(lambda driver: "No rows returned" in self.element("#report-status").text)
+        self.assertFalse(intervals())
+        self.assertIn("cannot establish absence", self.element("#report-limit").text)
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "#sites tr"))
+        self.element("#previous").click()
+        self.wait.until(lambda driver: "25 of 28" in self.element("#report-count").text)
+        self.element("#report-query").send_keys("sample")
+        self.element("[data-tab=map]").click()
+        self.assertFalse(intervals())
+        self.browser.back()
+        self.wait.until(lambda driver: "Report unavailable" in self.element("#report-status").text)
+        self.assertEqual(self.element("#report-query").get_attribute("value"), "sample")
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "#sites tr"))
+        self.assertFalse(intervals())
+
+    def test_report_marker_navigation_and_visibility(self):
+        source = circular_example(self.viewer)
+        rows = [dict(enzyme="Alpha", start=45, end=50), dict(enzyme="Beta", start=45, end=50),
+                dict(enzyme="Gamma", start=498, end=507)]
+        report = self.enterContext(patch("core.views.workspace_files.extract_restriction_sites_in_range",
+                                        return_value=rows))
+        self.browser.get(self.live_server_url + reverse("workspace_file", args=[source.pk]) + "?tab=restrictions")
+        self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "#record-map [data-report]")))
+        marker = '#record-map [data-report="0"]'
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map [data-report]")), 2)
+        self.element(marker).send_keys(Keys.ENTER)
+        self.assertEqual(self.element("#selected-label").text, "Alpha")
+        self.element(marker).send_keys(Keys.SPACE)
+        self.assertEqual(self.element("#selected-label").text, "Beta")
+        self.assertIn("Beta", self.element("#sites [aria-selected=true]").text)
+        self.assertEqual(self.element(marker).get_attribute("aria-pressed"), "true")
+        before = self.element(marker + " circle").get_attribute("cx")
+        self.element("#rotate-right").click()
+        self.assertNotEqual(before, self.element(marker + " circle").get_attribute("cx"))
+        self.assertEqual(self.element("#select-range [name=start]").get_attribute("value"), "45")
+        self.element("#report-visible").click()
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, ".report-target, .report-window"))
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#record-map [data-feature]")), 16)
+        self.assertIn("reportLayer=off", self.browser.current_url)
+        self.element("#report-visible").click()
+        self.element('#record-map [data-report="2"] .report-symbol').click()
+        self.assertEqual(self.element("#selected-label").text, "Gamma")
+        self.assertIn("Gamma", self.element("#sites [aria-selected=true]").text)
+        self.assertEqual(report.call_count, 1)
+        self.element("#show-bases").click()
+        self.wait.until(lambda driver: self.element("#bases mark").get_attribute("data-base") == "498")
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, ".report-target"))
+
+    def test_late_window_response_cannot_restore_previous_markers(self):
+        source = circular_example(self.viewer)
+        self.visit("workspace_file", source.pk)
+        # Return the first synthetic response last, even if its signal was aborted.
+        self.browser.execute_script("""
+            const fetchOriginal=window.fetch;
+            window.fetch=(url,options)=>{
+              const params=new URL(url,location.href).searchParams;
+              if(params.get('sites')!=='1') return fetchOriginal(url,options);
+              const start=Number(params.get('start'));
+              const reply={ok:true,json:async()=>({sites:[{enzyme:'Row '+start,start,end:start+1}]})};
+              if(start!==1) return Promise.resolve(reply);
+              return new Promise(resolve=>{window.finishOldWindow=()=>resolve(reply);});
+            };
+        """)
+        self.element("[data-tab=restrictions]").click()
+        self.wait.until(lambda driver: driver.execute_script("return !!window.finishOldWindow"))
+        self.element("#next").click()
+        self.wait.until(lambda driver: "Row 601" in self.element("#sites").text)
+        self.browser.execute_async_script("""
+            const done=arguments[0];
+            window.finishOldWindow();
+            requestAnimationFrame(()=>requestAnimationFrame(()=>done()));
+        """)
+        self.assertIn("Row 601", self.element("[data-report]").get_attribute("aria-label"))
+        self.assertIn("Row 601", self.element("#sites").text)
+        self.assertIn("601–1200", self.element(".report-caption").text)
+
+    def test_linear_report_keeps_table_without_circular_markers(self):
+        self.enterContext(patch("core.views.workspace_files.extract_restriction_sites_in_range",
+                                return_value=[dict(enzyme="Example", start=1, end=2)]))
+        self.visit("workspace_file", self.own.pk)
+        self.element("[data-tab=restrictions]").click()
+        self.wait.until(lambda driver: "Example" in self.element("#sites").text)
+        self.assertFalse(self.element("#map-panel").is_displayed())
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "#report-visible, .report-target"))
+
+    def test_saved_product_directory(self):
+        source = circular_example(self.viewer)
+        item = PCRProduct.objects.create(creator=self.viewer, sequence_file=source, record_id="Atlas-04",
+                                         name="Sample record", start=1, end=3, sequence="NNN")
+        project = Project.objects.create(name="Record collection", creator=self.viewer)
+        project.users.add(self.viewer)
+        project.pcr_products.add(item)
+        self.visit("workspace_file", source.pk)
+        self.element("[data-tab=products]").click()
+        self.wait.until(lambda driver: "Record collection" in self.element("#products-rows").text)
+        self.assertIn("original file revision was not recorded", self.element("#saved-products").text)
+        if destination := os.environ.get("DIRECTORY_SCREENSHOT"):
+            self.assertTrue(self.browser.save_screenshot(destination))
+        self.element("#products-query").send_keys("missing")
+        self.wait.until(lambda driver: "No saved names" in self.element("#products-status").text)
+        field = self.element("#products-query")
+        field.clear()
+        field.send_keys("Sample")
+        self.assertEqual(field.get_attribute("value"), "Sample")
+        self.wait.until(lambda driver: "Sample record" in self.element("#products-rows").text)
+        self.element("#products-rows td:first-child a").click()
+        self.assertIn("Sample record", self.element("main h1").text)
+        self.assertIn("Record collection", self.element(".os-graph").text)
+        self.assertEqual(PCRProduct.objects.count(), 1)
 
     def test_drag_rotated_interval(self):
         source = circular_example(self.viewer)

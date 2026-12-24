@@ -73,6 +73,24 @@ const RecordMapLayout = (() => {
     });
   }
 
+  // Pack nearby hit targets in screen space, including across angle zero.
+  // Each underlying row keeps its own exact displayed interval.
+  function intervalGroups(rows,n,radius,spacing=18) {
+    const points = rows.map((row,index)=>({row,index,edge:(row.start-1+row.end)/2}))
+      .sort((a,b)=>a.edge-b.edge);
+    const groups = [];
+    const gap = spacing*n/(tau*radius);
+    for (const item of points) {
+      const current = groups[groups.length-1];
+      if (!current || item.edge-current[current.length-1].edge>=gap) groups.push([item]);
+      else current.push(item);
+    }
+    if (groups.length>1 && points[0].edge+n-points[points.length-1].edge<gap) {
+      groups[0].unshift(...groups.pop());
+    }
+    return groups;
+  }
+
   function arc(r, a, b) {
     if (Math.abs(b - a) >= tau - 1e-8) {
       const mid = (a + b) / 2;
@@ -91,6 +109,6 @@ const RecordMapLayout = (() => {
     return "M" + point(a,r+half) + arc(r+half,a,neck) + tip +
       "L" + point(neck,r-half) + arc(r-half,neck,a) + "Z";
   }
-  return {mod, clamp, parts, point, angle, position, ticks, segments, layout, labels, arc, arrow};
+  return {mod, clamp, parts, point, angle, position, ticks, segments, layout, labels, intervalGroups, arc, arrow};
 })();
 if (typeof module !== "undefined") module.exports = RecordMapLayout;

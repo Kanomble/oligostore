@@ -1,0 +1,23 @@
+<section data-views="restrictions" id="window-report" class="viewer-report" aria-labelledby="report-title" hidden>
+  <header><h2 id="report-title">Restriction report</h2><span class="os-badge" id="report-scope"></span></header>
+  <div class="os-tools">
+    <input id="report-query" type="search" maxlength="100" placeholder="Find an enzyme by name" aria-label="Filter reported enzyme names">
+    <select id="report-order" aria-label="Sort reported rows">
+      <option value="original">Report order</option>
+      <option value="name">Name · A to Z</option>
+      <option value="reverse">Name · Z to A</option>
+      <option value="position">Interval start</option>
+    </select>
+    <button class="os-btn" id="report-clear">Reset</button>
+    <output id="report-count" aria-live="polite"></output>
+  </div>
+  <div class="os-scroll"><table aria-label="Reported restriction intervals" aria-describedby="report-limit">
+    <thead><tr><th>Enzyme</th><th>Reported interval</th></tr></thead>
+    <tbody id="sites"></tbody>
+  </table></div>
+  <p id="report-status" role="status" class="os-empty"></p>
+  <div class="os-tools" id="report-pages" hidden>
+    <button class="os-btn" id="report-prev">Previous rows</button>
+    <button class="os-btn" id="report-next">Next rows</button>
+  </div>
+</section>

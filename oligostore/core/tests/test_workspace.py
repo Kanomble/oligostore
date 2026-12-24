@@ -1,6 +1,7 @@
 import tempfile
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from Bio import SeqIO
 from Bio.Seq import Seq
@@ -12,7 +13,10 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from core.tests.workspace_map_fixture import circular_example
 
-from core.models import CloningConstruct, PCRProduct, Primer, PrimerPair, Project, SequenceFeature, SequenceFile, WorkspaceEvent
+from core.models import (
+    CloningConstruct, PCRProduct, Primer, PrimerBindingResult, PrimerPair, Project,
+    SequenceFeature, SequenceFile, WorkspaceEvent,
+)
 
 
 class WorkspaceTests(TestCase):
@@ -156,6 +160,61 @@ class WorkspaceTests(TestCase):
         self.assertNotContains(self.client.get(search, {"term": "two"}), "record=2")
         self.assertNotContains(self.client.get(reverse("workspace_history")), "identifier=two")
 
+    def test_saved_records_are_scoped_by_grant_file_and_identifier(self):
+        url = reverse("workspace_saved_products", args=[self.source.pk])
+        params = dict(record=2, revision=self.data["revision"])
+        def save(label, identifier="two"):
+            return PCRProduct.objects.create(creator=self.owner, name=label, sequence_file=self.source,
+                                             record_id=identifier, sequence="NNNN", start=1, end=4)
+        shared = save("Visible")
+        shared.users.add(self.reader)
+        save("Other record", "one").users.add(self.reader)
+        save("Private")
+        project = Project.objects.create(name="Granted project", creator=self.owner)
+        project.users.add(self.reader)
+        project.pcr_products.add(shared)
+        private = Project.objects.create(name="Private project", creator=self.owner)
+        private.pcr_products.add(shared)
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(url, params).status_code, 404)
+        self.source.users.add(self.reader)
+        response = self.client.get(url, params)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(response.json()["count"], 1)
+        item = response.json()["rows"][0]
+        self.assertEqual(item["label"], "Visible")
+        self.assertEqual(item["url"], reverse("workspace_record", args=["product", shared.pk]))
+        self.assertEqual([p["label"] for p in item["projects"]], ["Granted project"])
+        self.assertNotContains(response, "NNNN")
+        self.assertNotContains(response, "Private")
+        self.assertEqual(self.client.post(url, params).status_code, 405)
+        self.assertEqual(self.client.get(url, dict(params, record=1)).status_code, 409)
+        project.users.remove(self.reader)
+        self.assertFalse(self.client.get(url, params).json()["rows"][0]["projects"])
+        shared.users.remove(self.reader)
+        self.assertEqual(self.client.get(url, params).json()["count"], 0)
+        self.source.users.clear()
+        self.assertEqual(self.client.get(url, params).status_code, 404)
+
+    def test_saved_record_paging_and_stale_or_ambiguous_source(self):
+        url = self.data["products"]
+        params = dict(record=2, revision=self.data["revision"], order="name", q="sAMple")
+        PCRProduct.objects.bulk_create([
+            PCRProduct(creator=self.owner, name=f"Sample {i:02}", sequence_file=self.source,
+                       record_id="two", sequence="NN", start=1, end=2) for i in range(24)
+        ])
+        self.assertEqual(len(self.client.get(url, params).json()["rows"]), 20)
+        info = self.client.get(url, dict(params, page=2)).json()
+        self.assertEqual([r["label"] for r in info["rows"]], [f"Sample {i}" for i in range(20, 24)])
+        self.assertEqual(self.client.get(url, dict(params, q="none")).json()["count"], 0)
+        self.path.write_bytes(b">one\nAA\n>two\nNNNNNN\n")
+        self.assertEqual(self.client.get(url, params).status_code, 409)
+        self.path.write_bytes(b">two\nAA\n>two\nNNNNNN\n")
+        duplicate = self.client.get(self.view, {"record": 2}).context["data"]
+        self.assertIsNone(duplicate["products"])
+        self.assertEqual(self.client.get(url, dict(params, revision=duplicate["revision"])).status_code, 409)
+        self.assertEqual(self.client.get(url, dict(params, record=99)).status_code, 400)
+
     def test_provenance_graph_checks_both_ends(self):
         product = PCRProduct.objects.create(creator=self.owner, name="Child", sequence_file=self.source,
                                             record_id="one", sequence="AAAA", start=1, end=4)
@@ -222,6 +281,38 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.post(self.save, forged).status_code, 404)
         feature.refresh_from_db()
         self.assertEqual(feature.primer_id, primer.pk)
+
+    def test_saved_analysis_date_requires_a_current_primer_grant(self):
+        primer = Primer.objects.create(creator=self.reader, primer_name="Stored reference", sequence="NN")
+        result = PrimerBindingResult.objects.create(sequence_file=self.source, record_id="two", primer=primer,
+                                                    start=1, end=2, strand="+", mismatches=0)
+        primer.users.add(self.owner)
+        response = self.client.get(self.view, {"record": 2, "tab": "primers"})
+        self.assertIn("no-store", response["Cache-Control"])
+        row = response.context["data"]["features"][0]
+        self.assertEqual(row["recorded"], result.created_at.date().isoformat())
+        self.assertEqual(row["url"], reverse("workspace_record", args=["primer", primer.pk]))
+        self.assertFalse(self.client.get(self.view, {"record": 1}).context["data"]["features"])
+        primer.users.clear()
+        self.assertFalse(self.client.get(self.view, {"record": 2}).context["data"]["features"])
+
+    def test_report_rows_require_current_access_record_number_and_revision(self):
+        params = dict(start=1, end=2, sites="1", record=2, revision=self.data["revision"])
+        self.source.users.add(self.reader)
+        self.client.force_login(self.reader)
+        url = self.data["region"]
+        rows = [dict(enzyme="Synthetic label", start=1, end=2)]
+        with patch("core.views.workspace_files.extract_restriction_sites_in_range", return_value=rows) as report:
+            response = self.client.get(url, params)
+            self.assertEqual(response.json(), {"sites": rows})
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(self.client.get(url, dict(params, record=1)).status_code, 409)
+            self.assertEqual(self.client.get(url, dict(params, revision="stale")).status_code, 409)
+            self.path.write_bytes(b">one\nAA\n>two\nNNNNNN\n")
+            self.assertEqual(self.client.get(url, params).status_code, 409)
+            self.source.users.clear()
+            self.assertEqual(self.client.get(url, params).status_code, 404)
+            self.assertEqual(report.call_count, 1)
 
     def test_large_sequence_is_windowed(self):
         self.path.write_bytes(b">large\n" + b"A" * 100000)

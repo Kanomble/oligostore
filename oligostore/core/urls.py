@@ -79,6 +79,7 @@ urlpatterns = [
     path("workspace/files/<int:pk>/", workspace_files.viewer, name="workspace_file"),
     path("workspace/files/<int:pk>/region/", workspace_files.region, name="workspace_region"),
     path("workspace/files/<int:pk>/features/", workspace_files.features, name="workspace_features"),
+    path("workspace/files/<int:pk>/products/", workspace_files.products, name="workspace_saved_products"),
     path("workspace/files/<int:pk>/annotations/", workspace_files.annotation, name="workspace_annotation"),
     path("", home, name="home"),
     path("register/", register, name="register"),

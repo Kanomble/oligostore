@@ -17,10 +17,17 @@
   const form = $("annotation-form");
   const range = $("select-range").elements;
   const map = $("record-map");
+  const report = RecordWindowReport.create(cell,select,address,()=>{
+    if (tab==="restrictions") {
+      updateReportInspector();
+      drawMap();
+    }
+  });
+  const products = createRecordProducts(data,cell,address);
   function address(push = false) {
     const url = new URL(window.location);
     const p = url.searchParams;
-    for (const [k,v] of Object.entries({tab, first, last, start, end, pageStart, page,
+    for (const [k,v] of Object.entries({tab, first, last, start, end, pageStart, page, ...report.params(), ...products.params(),
         rotation: rotation || null, feature: chosen?.key, q: $("feature-filter").value, origin: $("origin").value,
         sort: $("feature-sort").value, hide: JSON.stringify([...hidden])})) {
       if (v === "" || v == null || v === "[]") p.delete(k);
@@ -30,6 +37,8 @@
   }
   function restore() {
     const p = new URLSearchParams(location.search);
+    report.restore(p);
+    products.restore(p);
     const number = (key, fallback) => clamp(parseInt(p.get(key),10) || fallback, 1, n);
     tab = tabs.find(b => b.dataset.tab === p.get("tab"))?.dataset.tab || (data.circular ? "map" : "overview");
     const degrees = Number(p.get("rotation"));
@@ -88,12 +97,20 @@
     }
     $("viewport").textContent=a+"–"+b+" · "+size(a,b).toLocaleString()+" bp";
   }
+  let plottedWidth = 0, redraw;
   function drawMap() {
-    if ($("map-panel").hidden) return;
+    cancelAnimationFrame(redraw);
+    if ($("map-panel").hidden) {
+      map.replaceChildren();
+      $("detail-map").replaceChildren();
+      return;
+    }
+    plottedWidth = map.clientWidth;
     const visible = data.pages ? data.mapFeatures : filtered();
     const features = visible.filter(f=>f.key!==chosen?.key);
     if (chosen && enabled(chosen) && visible.some(f=>f.key===chosen.key)) features.unshift(chosen);
-    const view = {n, name:$("record-name").textContent, first, last, chosen, rotation, expanded,
+    const overlay = tab==="restrictions" ? report.overlay : null;
+    const view = {n, name:$("record-name").textContent, first, last, chosen, rotation, expanded, overlay,
       parts, locationText, features, current:current(), select, preview};
     const plot = RecordMap.draw(map,view,data.circular);
     const detail = $("map-detail");
@@ -101,16 +118,21 @@
     if (!detail.hidden) RecordMap.draw($("detail-map"),view,false);
     const omitted = (data.omitted || 0)+plot.omitted;
     $("map-coverage").textContent = [
+      plot.grouped ? "Select a grouped diamond again to review the next row" : "",
       omitted ? omitted+" omitted · filter or zoom" : "",
       plot.hidden ? plot.hidden+" labels hidden" : "",
       !detail.hidden && data.pages ? "Annotations in detail range only" : "",
     ].filter(Boolean).join(" · ");
     if (data.circular) $("reset-rotation").textContent=rotation+"°";
   }
-  let redraw;
   new ResizeObserver(() => {
+    // Plot height changes when a layer appears. Rebuilding in that case
+    // would replace the focused or pressed marker on the following frame.
+    if ($("map-panel").hidden || map.clientWidth===plottedWidth) return;
     cancelAnimationFrame(redraw);
-    redraw = requestAnimationFrame(drawMap);
+    redraw = requestAnimationFrame(()=>{
+      if (map.clientWidth!==plottedWidth) drawMap();
+    });
   }).observe($("map-panel"));
   function filtered() {
     const q = $("feature-filter").value.toLowerCase();
@@ -140,6 +162,7 @@
       const button = cell(name,"button",f.label);
       button.onclick=() => select(f.start,f.end,f);
       for (const value of [f.type,locationText(f),f.origin]) cell(row,"td",value);
+      if (f.recorded) cell(row.lastElementChild,"time",f.recorded).dateTime=f.recorded;
     }
     $("feature-count").textContent=total ? (page*30+1)+"–"+Math.min(page*30+30,total)+" of "+total : "No matching annotations";
     $("less").disabled=page===0;
@@ -147,11 +170,21 @@
   }
   let featureRequest, filterTimer;
   async function refreshFeatures({focus=false, restoreState=false}={}) {
+    products.cancel();
     if (!data.pages) return restoreState ? restore() : render();
     clearTimeout(filterTimer);
     filterTimer=null;
     featureRequest?.abort();
     sequenceView.cancel();
+    if (tab!=="restrictions" || restoreState) {
+      report.leave();
+      if (map.querySelector(".report-window")) map.replaceChildren();
+    }
+    if (tab==="products" && !restoreState) {
+      featureRequest=null;
+      $("annotation-message").textContent="";
+      return render();
+    }
     const request = new AbortController();
     featureRequest=request;
     const params=new URLSearchParams(location.search);
@@ -178,9 +211,17 @@
       if (request===featureRequest) featureRequest=null;
     }
   }
-  const sequenceView = createRecordSequence(data,cell,select);
+  const sequenceView = createRecordSequence(data,cell,report);
   function sequence() {
-    sequenceView.render({tab,first,last,pageStart,intervals:parts(current())});
+    sequenceView.render({tab,first,last,pageStart,intervals:parts(current()),selection:current()});
+    if (tab==="restrictions") updateReportInspector();
+  }
+  function updateReportInspector() {
+    if (chosen) return;
+    const item = report.selected;
+    $("selected-label").textContent=item ? item.enzyme : "Region";
+    $("feature-info").textContent=item ? "Reported interval · "+start+"–"+end+" · window only" : "";
+    $("selection-summary").style.setProperty("--accent",item ? "#ae315b" : "#087f78");
   }
   function render() {
     $("view-message").textContent="";
@@ -188,6 +229,13 @@
     document.querySelectorAll("[data-views]").forEach(node => {
       node.hidden=!node.dataset.views.split(" ").includes(tab);
     });
+    if (tab==="products") {
+      sequenceView.cancel();
+      report.leave();
+      drawMap();
+      products.load();
+      return;
+    }
     range.start.value=start; range.end.value=end;
     $("selected-label").textContent=chosen?.label || "Region";
     if (!data.length) {
@@ -199,7 +247,9 @@
     $("selection-summary").style.setProperty("--accent",chosen ? color(chosen) : "#087f78");
     $("jump-origin").hidden = !data.available || start<=end;
     $("feature-info").textContent = chosen ?
-      [chosen.origin+" · "+chosen.type,locationText(chosen),chosen.description!==chosen.label && chosen.description,chosen.notes].filter(Boolean).join("\n") :
+      [chosen.origin+" · "+chosen.type,locationText(chosen),
+       chosen.recorded && "Recorded "+chosen.recorded+" · source revision unverified",
+       chosen.description!==chosen.label && chosen.description,chosen.notes].filter(Boolean).join("\n") :
       "";
     $("feature-link").hidden=!chosen?.url;
     if (chosen?.url) $("feature-link").href=chosen.url;
@@ -224,12 +274,12 @@
         page=0; address(); refreshFeatures();
       };
     }
-    drawMap();
     table(); sequence();
+    drawMap();
   }
   tabs.forEach(b => b.onclick=() => {
     tab=b.dataset.tab;
-    if (expanded && !["map","overview","annotations","primers"].includes(tab)) setExpanded(false);
+    if (expanded && !["map","overview","annotations","primers","restrictions"].includes(tab)) setExpanded(false);
     if (tab==="primers") { $("origin").value=""; $("feature-filter").value=""; }
     if (chosen && !data.pages) page=Math.max(0,Math.floor(filtered().indexOf(chosen)/30));
     else page=0;

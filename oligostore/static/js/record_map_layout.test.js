@@ -2,6 +2,25 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const map = require("./record_map_layout.js");
 
+test("reported intervals use inclusive edges and keep duplicate rows distinct", () => {
+  const rows = [{start:42,end:45},{start:300,end:300},{start:42,end:45}];
+  const groups = map.intervalGroups(rows,1000,165);
+  assert.deepEqual(groups.map(group=>group.map(item=>item.index)),[[0,2],[1]]);
+  assert.equal(groups[0][0].edge,43);
+  assert.equal(groups[1][0].edge,299.5);
+  assert.strictEqual(groups[0][1].row,rows[2]);
+  assert.equal(rows[1].start,300);
+});
+
+test("report markers group in screen space, including across angle zero", () => {
+  const rows = [{start:1,end:1},{start:500,end:501},{start:1000,end:1000}];
+  assert.deepEqual(map.intervalGroups(rows,1000,160).map(group=>group.map(i=>i.index)),[[2,0],[1]]);
+  const close = [{start:1,end:2},{start:24,end:25}];
+  assert.equal(map.intervalGroups(close,1000,90).length,1);
+  assert.equal(map.intervalGroups(close,1000,200).length,2);
+  assert.deepEqual(map.intervalGroups([],1000,90),[]);
+});
+
 test("rotated polar coordinates round-trip at both edges and around the origin", () => {
   for (const n of [1,2,7,6400,16000000]) {
     for (const degrees of [0,15,90,180,270,345]) {

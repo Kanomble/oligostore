@@ -34,6 +34,58 @@ const RecordMap = (() => {
     return group;
   }
 
+  function reportTarget(svg, info, primary=true) {
+    const {index,description,active,activate} = info;
+    const group = add(svg,"g",{class:"map-target report-target"+(active?" is-selected":""),
+      ...(primary ? {role:"button",tabindex:0,"data-report":index,"aria-label":description,
+        "aria-pressed":active} : {"aria-hidden":"true"})});
+    add(group,"title",{},description);
+    group.onclick = activate;
+    group.onkeydown = event => {
+      if (["Enter"," "].includes(event.key)) { event.preventDefault(); activate(); }
+    };
+    return group;
+  }
+
+  function reportTrack(svg, view, radius, sides, line, text, captionY) {
+    const {overlay,n,rotation} = view;
+    const {bounds,rows,selected,inspect,page,pages} = overlay;
+    const ang = edge=>angle(edge,n,rotation);
+    const ink = "#ae315b";
+    const from = ang(bounds.start-1), to = ang(bounds.end);
+    line(svg,radius,from,to,{class:"report-window",stroke:"#f5c7d6","stroke-width":9});
+    for (const row of rows) {
+      line(svg,radius,ang(row.start-1),ang(row.end),{class:"report-interval",
+        stroke:row===selected ? "#6d1438" : ink,"stroke-width":5});
+    }
+    // Keep scope in the SVG so it is included in the exported image.
+    text(0,captionY,"report-caption",(overlay.filtered ? "Filtered intervals" : "Reported intervals")+
+      " · window "+bounds.start+"–"+bounds.end+" · page "+page+"/"+pages+" · linear only");
+    const groups = RecordMapLayout.intervalGroups(rows,n,radius);
+    for (const members of groups) {
+      const current = members.findIndex(item=>item.row===selected);
+      const active = current>=0;
+      const anchor = members[active ? current : Math.floor(members.length/2)];
+      const next = members[(current+1)%members.length];
+      const label = members.length===1 ? anchor.row.enzyme :
+        active ? anchor.row.enzyme+" +"+(members.length-1) : members.length+" rows";
+      const description = members.map(({row})=>row.enzyme+" · "+row.start+"–"+row.end).join(", ")+
+        (members.length>1 ? ". Activate to inspect "+next.row.enzyme+"." : "");
+      const info = {description,active,index:members[0].index,activate:()=>inspect(next.row)};
+      const group = reportTarget(svg,info);
+      const mid = ang(anchor.edge);
+      const [x,y] = point(mid,radius);
+      add(group,"circle",{cx:x,cy:y,r:9,fill:"transparent"});
+      const d = active ? 7 : 6;
+      add(group,"path",{class:"report-symbol",d:"M"+[x,y-d]+"L"+[x+d,y]+"L"+[x,y+d]+"L"+[x-d,y]+"Z",
+        fill:active ? "#7a153a" : ink,stroke:"white","stroke-width":1.5});
+      if (members.length>1) add(group,"circle",{cx:x,cy:y,r:2,fill:"white"});
+      sides[Number(x>=0)].push({info,label,x,baseY:y,edgeX:x,y,
+        priority:active ? -2 : -1,size:members.length});
+    }
+    return groups.length<rows.length;
+  }
+
   function circular(svg, view) {
     const {n, rotation, features, chosen, parts, first, last} = view;
     const w = Math.max(430, svg.clientWidth);
@@ -41,12 +93,12 @@ const RecordMap = (() => {
     const pitch = compact ? 17 : 22;
     const maxTracks = compact ? 4 : 6;
     const packed = layout(features,chosen?.key,n,maxTracks,n/640);
-    const depth = Math.max(1,packed.count) * pitch + 12;
+    const depth = Math.max(1,packed.count) * pitch + 12 + (view.overlay ? 21 : 0);
     const r = Math.max(90,Math.min(w * .21, w * .5 - depth - (compact ? 45 : 116),
       (view.expanded ? 320 : 248) - depth));
     const outer = r + depth;
     const h = Math.round(2 * outer + 52);
-    svg.setAttribute("viewBox",[-w/2,-h/2,w,h].join(" "));
+    svg.setAttribute("viewBox",[-w/2,-h/2,w,h+(view.overlay ? 20 : 0)].join(" "));
     const ang = edge => angle(edge,n,rotation);
     const line = (parent, radius, a, b, attrs) => add(parent,"path",{
       d:"M"+point(a,radius)+arc(radius,a,b),fill:"none",...attrs});
@@ -113,6 +165,7 @@ const RecordMap = (() => {
         sides[Number(x>=0)].push({f,x,baseY:y,edgeX,y:edgeY,priority,size});
       }
     }
+    const grouped = view.overlay && reportTrack(svg,view,outer-6,sides,line,text,h/2+8);
     let hidden = 0;
     sides.forEach((items,i) => {
       const sign = i ? 1 : -1;
@@ -120,16 +173,17 @@ const RecordMap = (() => {
       const available = w/2-column-12;
       const placed = available < 29 ? [] : labels(items, -outer, outer, compact ? 22 : 24);
       hidden += items.length - placed.length;
-      for (const {f,x,baseY,edgeX,y,labelY} of placed) {
-        const group = target(svg,f,view,false);
-        add(group,"path",{d:"M"+[x,baseY]+"L"+[edgeX,y]+"L"+[sign*(column-8),labelY],
-          fill:"none",stroke:"#9cabbc","stroke-width":1.1});
-        add(group,"circle",{cx:x,cy:baseY,r:2.6,fill:color(f)});
+      for (const {f,info,label,x,baseY,edgeX,y,labelY} of placed) {
+        const group = info ? reportTarget(svg,info,false) : target(svg,f,view,false);
+        const leader = info ? "M"+[x+sign*7,y] : "M"+[x,baseY]+"L"+[edgeX,y];
+        add(group,"path",{d:leader+"L"+[sign*(column-8),labelY],
+          fill:"none",stroke:info ? "#cc8099" : "#9cabbc","stroke-width":1.1,"pointer-events":"none"});
+        if (!info) add(group,"circle",{cx:x,cy:baseY,r:2.6,fill:color(f)});
         add(group,"text",{x:sign*column,y:labelY+4,"text-anchor":i?"start":"end",
-          class:"outside-label"},fit(f.label,available));
+          class:"outside-label"},fit(info ? label : f.label,available));
       }
     });
-    return {omitted:packed.omitted,hidden,highlight,
+    return {omitted:packed.omitted,hidden,grouped,highlight,
       at:p=>position(p.x,p.y,n,rotation),canStart:p=>Math.hypot(p.x,p.y)>r-42};
   }
 
@@ -182,9 +236,11 @@ const RecordMap = (() => {
 
   function draw(svg, view, round) {
     const previous = svg.contains(document.activeElement) && document.activeElement.dataset.feature;
+    const previousReport = svg.contains(document.activeElement) && document.activeElement.dataset.report;
     svg.replaceChildren();
     const plot = round ? circular(svg,view) : linear(svg,view);
     if (previous) svg.querySelector('[data-feature="'+previous+'"]')?.focus({preventScroll:true});
+    if (previousReport) svg.querySelector('[data-report="'+previousReport+'"]')?.focus({preventScroll:true});
     const pointer = event => new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
     let anchor;
     svg.onpointerdown = e => {

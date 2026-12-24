@@ -207,12 +207,13 @@ def annotation_rows(source, selection, user):
         rows.append(row)
     results = PrimerBindingResult.objects.filter(
         sequence_file=source, record_id=record.id, primer__in=primers,
-    ).select_related("primer").only("start", "end", "strand", "primer__primer_name")
+    ).select_related("primer").only("start", "end", "strand", "created_at", "primer__primer_name")
     for result in results.iterator(chunk_size=256):
         if not (1 <= result.start <= result.end <= len(record.seq)):
             skipped += 1
             continue
         rows.append(dict(key=f"b{result.pk}", label=result.primer.primer_name, origin="Analysis",
+                         recorded=result.created_at.date().isoformat(),
                          type="Binding result", binding=True, start=result.start, end=result.end,
                          strand={"+": 1, "-": -1}.get(result.strand), url=link("primer", result.primer_id)))
     return rows, skipped

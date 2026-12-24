@@ -21,6 +21,16 @@ See the [map controls and example screenshots](docs/WORKSPACE.md#map-sequence-an
 **+ Annotation** saves an owner-authored local note.
 Existing linear and circular analysis pages remain available.
 
+**Restrictions** shows the current report beside the map on circular
+records. Select a diamond or a row to inspect the same reported interval.
+The [overlay](docs/screenshots/map-report.png) follows the filtered table page.
+It covers a linear window of up to 600 bases and can miss results at the
+window edges and circular origin. Diamonds mark interval centers only.
+**PCR records** lists accessible stored products referencing the selected
+file and identifier. **Primers** shows recording dates on saved analysis
+rows. See [reviewing existing results](docs/WORKSPACE.md#reviewing-existing-results)
+for the scope and provenance of these records.
+
 Search uses a persistent PostgreSQL index for imported identifiers and
 annotations. Access checks and local notes stay live. For files with more than 200 records, enter
 a record number or exact identifier. Dense annotations load in pages.
@@ -254,7 +264,7 @@ test database. The commands below run from the repository root.
 docker compose exec web python manage.py check
 docker compose exec web python manage.py makemigrations --check --dry-run
 docker compose exec web python manage.py test
-node --test oligostore/static/js/cloning_assembly_state.test.js oligostore/static/js/record_map_layout.test.js
+node --test oligostore/static/js/cloning_assembly_state.test.js oligostore/static/js/record_map_layout.test.js oligostore/static/js/record_window_report.test.js
 ```
 
 Default discovery includes the original three `*_tests.py` modules and new

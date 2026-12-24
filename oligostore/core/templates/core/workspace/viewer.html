@@ -42,7 +42,7 @@
         <button data-tab="map">Map</button><button data-tab="overview">Overview</button>
         <button data-tab="sequence">Sequence</button><button data-tab="annotations">Annotations</button>
         <button data-tab="primers">Primers</button><button data-tab="restrictions">Restrictions</button>
-        <button data-tab="history">History</button>
+        <button data-tab="products">PCR records</button><button data-tab="history">History</button>
       </nav>
       <div id="view-message" aria-live="polite"></div>
       <div id="annotation-message" aria-live="polite"></div>
@@ -59,7 +59,7 @@
           <button class="os-btn" id="fit" title="Fit whole record">Fit</button>
         </div>
         {% if selection.circular %}
-        <div class="map-buttons" data-views="overview map annotations primers">
+        <div class="map-buttons" data-views="overview map annotations primers restrictions">
           <button class="os-btn" id="rotate-left" aria-label="Rotate left 15 degrees" title="Rotate left 15°">
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v6h6 M3 9a7 7 0 1 1 2 6"/></svg>
           </button>
@@ -70,7 +70,7 @@
         </div>
         {% endif %}
         <output id="viewport"></output>
-        <div class="map-buttons map-options" data-views="overview map annotations primers">
+        <div class="map-buttons map-options" data-views="overview map annotations primers{% if selection.circular %} restrictions{% endif %}">
           <button class="os-btn" id="expand-map" aria-pressed="false" title="Toggle focus mode (Esc to exit)">
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5 M12 3h5v5 M3 12v5h5 M12 17h5v-5"/></svg>
             <span>Focus</span>
@@ -81,7 +81,15 @@
           </button>
         </div>
       </div>
-      <div data-views="overview map annotations primers" id="map-panel">
+      <p data-views="primers" class="os-note" hidden>Showing existing annotations and saved results only. Rows marked Analysis have a recording date but no verified source revision.</p>
+      <div id="report-notice" data-views="restrictions" hidden>
+        <p id="report-limit">Linear window only. Results may miss sites across the window edges or circular origin. An empty report cannot establish absence.</p>
+        {% if selection.circular %}
+        <label><input id="report-visible" type="checkbox" checked> Show reported intervals</label>
+        <span>Diamonds mark interval centers on this page. They do not indicate cleavage.</span>
+        {% endif %}
+      </div>
+      <div data-views="overview map annotations primers{% if selection.circular %} restrictions{% endif %}" id="map-panel">
         <svg id="record-map" class="record-plot" viewBox="0 0 760 240" aria-label="Record map. Select a feature or drag along the backbone to select a region."></svg>
         <div id="map-status"><span>{% if selection.circular %}Drag clockwise on the ring to select{% else %}Drag across the ruler to select{% endif %}</span><output id="map-coverage"></output></div>
         <div id="map-detail" hidden>
@@ -108,11 +116,30 @@
         <div class="os-scroll"><table aria-label="Annotations"><thead><tr><th>Label</th><th>Type</th><th>Location</th><th>Source</th></tr></thead><tbody id="feature-rows"></tbody></table></div>
         <div class="os-tools"><button class="os-btn" id="less">Previous</button><button class="os-btn" id="more">Next</button></div>
       </div>
-      <div data-views="restrictions" class="os-pad" hidden>
-        <h2>Restriction sites in the displayed sequence window</h2>
-        <p>Uses the existing linear window viewer. Sites crossing window boundaries or the origin may be missing. An empty result does not establish absence.</p>
-        <div class="os-scroll"><table><thead><tr><th>Name</th><th>Interval</th></tr></thead><tbody id="sites"></tbody></table></div>
-      </div>
+      {% if not selection.circular %}{% include "core/workspace/window_report.html" %}{% endif %}
+      <section data-views="products" class="viewer-report" id="saved-products" aria-labelledby="products-title" hidden>
+        <header><h2 id="products-title">Saved PCR products</h2><span class="os-badge">Stored records</span></header>
+        <p class="os-note">{% if selection.ambiguous %}The identifier is ambiguous or missing. Saved records cannot be attributed to this entry.
+          {% else %}These records reference this file and the identifier <strong>{{ record.id }}</strong>.
+          The original file revision was not recorded. Open a product for its accessible relationships.{% endif %}</p>
+        <div class="os-tools" {% if selection.ambiguous %}hidden{% endif %}>
+          <input id="products-query" type="search" maxlength="100" placeholder="Find a saved product" aria-label="Search saved product names">
+          <select id="products-order" aria-label="Sort saved products">
+            <option value="recent">Newest first</option><option value="name">Name · A to Z</option>
+          </select>
+          <output id="products-count"></output>
+        </div>
+        <div class="os-scroll" {% if selection.ambiguous %}hidden{% endif %}>
+          <table aria-label="Saved products"><thead><tr><th>Product</th><th>Length</th><th>Owner</th><th>Saved</th><th>Projects</th></tr></thead>
+            <tbody id="products-rows"></tbody>
+          </table>
+        </div>
+        <p class="os-empty" role="status" id="products-status"></p>
+        <div class="os-tools" id="products-pages" hidden>
+          <button class="os-btn" id="products-prev">Previous</button>
+          <button class="os-btn" id="products-next">Next</button>
+        </div>
+      </section>
       <div data-views="history" class="os-pad" hidden>
         <h2>Import and annotation history</h2>
         <p>Imported {{ source.uploaded_at|date:"j M Y H:i" }} by {{ source.uploaded_by }}.</p>
@@ -122,12 +149,19 @@
       </div>
     </section>
     <aside class="os-inspector" id="inspector">
+      <div data-views="products" hidden>
+        <small>Source reference</small><h2>{{ record.id }}</h2>
+        <p>Record {{ selection.number }} · {{ data.length }} bp</p>
+        <p>Links use the stored file and identifier. Project membership and sharing are checked separately.</p>
+      </div>
+      <div class="selection-tools" data-views="map sequence annotations primers restrictions overview history">
       <small>Selection inspector</small>
       <div id="selection-summary" aria-live="polite">
         <h2 id="selected-label">Region</h2>
         <output id="selection-size"></output>
         <p id="feature-info"></p><a id="feature-link" hidden>Open linked primer →</a>
       </div>
+      {% if selection.circular %}{% include "core/workspace/window_report.html" %}{% endif %}
       <form id="select-range" class="coordinate-form">
         <label>Start<input name="start" type="number" min="1" max="{{ data.length }}" required></label>
         <label>End<input name="end" type="number" min="1" max="{{ data.length }}" required></label>
@@ -142,6 +176,7 @@
           <button class="os-btn" id="edit-feature" hidden>Edit</button></div>
         {% include "core/workspace/annotation_form.html" %}
       {% else %}<p>Read-only annotations</p>{% endif %}
+      </div>
       <hr>
       <small>Record links</small>
       <p>{{ source.uploaded_by }} · {{ source.uploaded_at|date:"j M Y" }}</p>
@@ -156,6 +191,8 @@
   <script defer src="{% static 'js/record_map_layout.js' %}"></script>
   <script defer src="{% static 'js/record_map.js' %}"></script>
   <script defer src="{% static 'js/record_map_export.js' %}"></script>
+  <script defer src="{% static 'js/record_window_report.js' %}"></script>
+  <script defer src="{% static 'js/record_products.js' %}"></script>
   <script defer src="{% static 'js/record_sequence.js' %}"></script>
   <script defer src="{% static 'js/record_viewer.js' %}"></script>
   {% endif %}

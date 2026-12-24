@@ -58,9 +58,51 @@ body:has(.map-focus){overflow:hidden}
 #bases mark{background:#a5ecda;color:#0a3f3c}
 #viewer tr[aria-selected=true]{background:#dcf4ee;box-shadow:inset 4px 0 #087f78}
 #features td:first-child{max-width:290px;overflow-wrap:anywhere}
+#features td time{display:block;font-size:12px;white-space:nowrap}
 #viewer td button{text-align:left;font-weight:650;color:#086c63;text-decoration:underline;text-underline-offset:3px}
 #feature-info{white-space:pre-line}
 #features td i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
 .os-event{border-top:1px solid var(--line);margin-top:12px;padding:10px 0;cursor:pointer}
 #viewer #record-number{max-width:26ch}
 #viewer .os-inspector>*{min-width:0}
+.selection-tools{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#inspector [data-views="products"] p{margin-top:8px}
+.viewer-report>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px}
+.viewer-report .os-note{margin:0 16px}
+.viewer-report .os-tools output{margin-left:auto;font-variant-numeric:tabular-nums}
+.viewer-report .os-tools input{flex:1 1 190px;max-width:320px}
+.viewer-report td{overflow-wrap:anywhere;vertical-align:top}
+.viewer-report td button{font-variant-numeric:tabular-nums}
+.viewer-report table th{position:sticky;top:0}
+.viewer-report .os-scroll{max-height:54vh}
+.viewer-report [role=status]:empty{display:none}
+.viewer-report tr[aria-selected=true] td:first-child{font-weight:650}
+.viewer-report .os-badge{font:600 12px Arial,sans-serif}
+.viewer-report tr:last-child td{border-bottom:0}
+#products-rows a{display:block;min-width:100px;margin-bottom:3px}
+#products-rows td:nth-child(4){white-space:nowrap}
+#products-rows td:nth-child(2){min-width:68px}
+#viewer .os-tabs button{padding-inline:8px}
+#report-notice{display:flex;flex-wrap:wrap;gap:6px 12px;padding:10px 16px;font-size:12px;background:#fff7ec;border-top:1px solid #f0dfc0}
+#report-notice p{width:100%;color:#714916}
+#report-notice label{display:flex;align-items:center;gap:6px;cursor:pointer;color:#a12c50}
+#report-notice input[type=checkbox]{accent-color:#ae315b}
+#report-notice span{color:var(--muted)}
+#inspector #window-report{min-width:0;border-block:1px solid var(--line);padding:10px 0}
+#inspector #window-report>header{gap:6px;padding:0}
+#inspector #window-report h2{font-size:14px}
+#inspector #window-report .os-tools{gap:6px;padding:9px 0}
+#inspector #window-report input{flex-basis:100%}
+#inspector #window-report .os-scroll{max-height:clamp(155px,28vh,295px)}
+#inspector #window-report :is(td,th){padding:7px 8px;font-size:12px}
+#inspector #window-report th{top:0;background:#f4f7fa}
+#inspector #window-report .os-btn{min-height:29px;font-size:12px;padding:4px 8px}
+#inspector #window-report tr[aria-selected=true]{background:#fcebf1;box-shadow:inset 4px 0 #ae315b}
+#inspector #window-report #report-status{padding:10px 0}
+#inspector #window-report #report-count{margin-left:0;flex-basis:100%}
+#inspector #window-report #report-pages{justify-content:space-between;padding-bottom:0}
+.record-plot .report-target .outside-label{fill:#a32950}
+.record-plot .report-target:focus .report-symbol,.record-plot .report-target:hover .report-symbol{stroke:#172e42;stroke-width:2}
+.record-plot .report-caption{font:600 12px Arial,sans-serif;fill:#9d274d}
+.record-plot .report-target.is-selected .outside-label{fill:#7d163a}
+@media(max-width:790px){#inspector #window-report input{max-width:100%}}

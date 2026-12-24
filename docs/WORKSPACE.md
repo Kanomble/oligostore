@@ -61,14 +61,86 @@ server checks every file, region request and write independently.
 | Map | Strand arrows, category switches and the selected region |
 | Sequence | Up to 600 bases at a time, grouped into text runs |
 | Annotations | Filter by label, type, notes or origin and sort by position, label, type or strand |
-| Primers | Stored primer features and accessible saved binding results |
-| Restrictions | Existing window-based viewer output, requested only on this tab |
+| Primers | Existing annotations and accessible saved analysis rows with recording dates |
+| Restrictions | Current linear window report and a synchronized overlay on circular records |
+| PCR records | Accessible stored products, owners, dates and links to projects |
 | History | Import metadata, current checksum and up to 50 recorded changes for this identifier |
 
 Unknown topology uses a labeled linear display. Only a record explicitly
 marked circular can have a local annotation crossing the origin. A missing
 or undefined sequence disables editing. Duplicate, missing and overlong
 identifiers disable both local feature attribution and editing.
+
+### Reviewing existing results
+
+| Circular report | Saved PCR records |
+| --- | --- |
+| [![Circular report](screenshots/map-report.png)](screenshots/map-report.png) | [![Saved records](screenshots/saved-records.png)](screenshots/saved-records.png) |
+
+These examples use a synthetic record and invented report rows to exercise
+the interface. The [earlier table view](screenshots/window-report.png)
+shows the layout before the overlay.
+
+**Restrictions** requests the existing report for the visible linear window
+of up to 600 bases. Its badge identifies the window. Search names, change
+the order, or page through 25 rows at a time. **Reset** clears the filter
+and restores the report order. Select a reported interval to review it
+in the inspector. Use **View sequence** to open the existing position.
+Search, order, page and layer visibility are preserved in the URL.
+
+On circular records the map remains visible in **Restrictions**. The rose
+band marks the reported window. Darker arcs show intervals from the current
+table page. Diamonds mark interval centers, with a white center for a group
+of nearby rows. No marker identifies a cleavage position. The window is
+still evaluated linearly. Linear records retain the table view.
+
+Select a diamond or its label to highlight the corresponding row. Keyboard
+users can focus the diamond and press Enter or Space. Repeat to cycle
+through grouped rows, including identical intervals. Hover for the names
+and positions. Selecting a table row highlights its interval on the ring.
+Turn off **Show reported intervals** to hide the layer while retaining
+the table, selected coordinates and annotation layers. Rotation, local
+filtering and layer visibility changes reuse the displayed response.
+PNG exports with the layer visible include its window, page and filter
+status. Leaving **Restrictions** removes the report layer.
+
+The row total describes the filtered response. Repeated rows remain visible.
+The original service can return an empty list for either no rows or an
+internal error. The interface distinguishes an empty response, a filter
+with no matches, and a failed request. None establishes absence. A boundary
+or origin may be missing even if the entire circular record fits on screen.
+
+**PCR records** loads 20 saved products per page. Search by product name
+or sort by name or recency. The current record number and revision must
+match the open viewer. Product links use the stored file and identifier,
+and are withheld for ambiguous identifiers. A matching identifier does
+not verify that a historical product came from the current file revision.
+Open the product name to inspect its accessible relationships, or a
+project name to open its inventory. The list shows up to five authorized
+project links per row. The record page offers further navigation.
+
+**Primers** distinguishes imported annotations, local primer features and
+saved analysis results. The table and inspector display a recording date
+for results that have one. These results have no recorded source revision.
+The original analysis is not repeated when opening the tab.
+
+### Remaining task review
+
+| Requested item | Current implementation and limits |
+| --- | --- |
+| Circular map and label layout | Existing interactive renderer retained and regression tested |
+| Complete-record restriction analysis | Unchanged linear window service. No record-wide totals or topology-aware interpretation |
+| Enzyme listing, search and sorting | Local name search, alphabetical and interval order, pagination, reset and explicit scope |
+| Selection, favorites and reusable sets | Single existing row for inspection only. No cutter classification, bulk selection or saved enzyme panels |
+| Site display | Current page of reported intervals on a separate circular track with grouped labels, keyboard selection and a scope caption |
+| Fragment summary | No fragment predictions or inferred missing results |
+| PCR inputs, analysis and preview | No temporary inputs, new analysis or predicted product overlays |
+| Product management | Read-only saved record directory with authorized project links. Existing product pages and project management remain available |
+| Primer design and candidate transfer | No new design, preview, transfer or candidate saving workflow |
+| Existing primer records | Recording dates, source uncertainty and permission-scoped record links |
+| Layout and state | Dedicated tabs, contextual inspector, URL filters, cancellation and scoped requests |
+| Integrity and caching | No migration, archive change or new biological calculation cache. Local display actions reuse only the active report |
+| Regression coverage | Synthetic report review, saved records, permissions and navigation. No end-to-end simulation of unimplemented workflows |
 
 ### Annotation permissions and coordinates
 
@@ -148,6 +220,24 @@ second record store is required.
 | `core/templates/core/workspace/`, `static/js/record_viewer.js`, `static/css/` | Shared workspace, inspector and interactive viewer |
 | `static/js/record_map_layout.js`, `static/js/record_map.js` | Circular geometry, track assignment, label spacing and SVG interaction |
 | `static/js/record_sequence.js`, `static/js/record_map_export.js` | Cancellable sequence windows and local PNG export |
+| `static/js/record_window_report.js`, `core/templates/core/workspace/window_report.html` | Bounded display, sorting, filtering and synchronized selection of returned rows |
+| `static/js/record_products.js`, `core/views/workspace_files.py` | On-demand saved product directory with independent access checks |
+
+The report is discarded when leaving its tab or changing the window.
+The renderer receives only the rows for the current page and their display
+metadata. Nearby markers share a target according to the available pixels
+around the ring. Their underlying intervals remain separate. Marker labels
+and annotation labels share the same collision checks. Only width changes
+trigger responsive redraws so resizing the plot vertically after a filter
+change does not replace a marker under the pointer.
+The overlay introduces no endpoint, database migration or calculation.
+The report uses the existing region endpoint.
+Its in-memory identity includes the record number, revision and window
+bounds. The read-only `workspace_saved_products` endpoint verifies file
+access and resolves the current record before querying visible products
+and prefetching visible projects. Product sequences are deferred. The
+viewer, annotation pages, region and product directory use no-store
+responses. Deploy the new templates and scripts together.
 
 The map update requires no schema migration. Deploy the scripts, templates
 and styles together. The viewer controller owns the active tab, interval,
@@ -260,18 +350,18 @@ replaces the last map entry. Local rows stream in batches of 256.
 
 ## Verification and limits
 
-Local verification on 24 December 2026 passed all 284 tests across the
+Local verification on 24 December 2026 passed all 303 tests across the
 three suites. The clean-image Django run repeats the application tests.
 
 | Check | Result |
 | --- | --- |
-| Django with local media and shared caching enabled | 249 passed |
-| JavaScript | 15 passed |
+| Django with local media and shared caching enabled | 253 passed |
+| JavaScript | 20 passed |
 | Isolated PostgreSQL and media recovery | 1 passed |
 | Redis reuse across independent Python processes | 1 passed |
-| Live Chromium | 11 passed |
-| Live WebKitGTK | 7 passed |
-| Clean-image Django | 243 passed, 6 local-media tests skipped |
+| Live Chromium | 16 passed |
+| Live WebKitGTK | 12 passed |
+| Clean-image Django | 247 passed, 6 local-media tests skipped |
 | System check, migration drift and unapplied migrations | Clean |
 | Read-only development archive check | 1 verified, 0 damaged |
 
@@ -289,6 +379,15 @@ The [map fixture](../oligostore/core/tests/workspace_map_fixture.py) contains
 6,400 unknown bases and 16 display annotations. Both browser engines
 checked rotation, dragging through the origin, the two highlighted sequence
 regions, keyboard navigation, label separation, focus mode and PNG output.
+Both also checked local filtering, sorting, paging and selection of
+synthetic report rows with one request per active window. The overlay
+tests cover grouped diamonds, mouse and keyboard interaction, rotation,
+layer visibility, linear record fallback and delayed network responses.
+The directory
+tests covered searching for a saved product and opening its record.
+Backend tests covered file, product and project grants, changed revisions,
+duplicate identifiers, saved analysis dates and report access after
+source replacement or permission revocation.
 The [geometry tests](../oligostore/static/js/record_map_layout.test.js)
 exercise short and full-circle arrows, sparse and dense labels, seam
 overlaps, strand direction and round trips between positions and angles.
