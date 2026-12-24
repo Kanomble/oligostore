@@ -7,8 +7,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe
 
-from ..access import accessible_sequence_files
+from ..access import accessible_cloning_constructs, accessible_sequence_files
+from ..services.construct_archive import ArchiveError
 from ..services.file_review import ImportUnavailable, import_summary, read_import, review_annotations
+from ..services.revision_comparison import revision_fields
 from .utils import paginate_queryset
 
 
@@ -72,3 +74,36 @@ def sequencefile_review(request, sequencefile_id):
         page_obj=page, query_string=query_string,
     )
     return render(request, "core/sequencefile_review.html", context)
+
+
+@login_required
+@require_safe
+def compare_constructs(request, construct_id, other_id=None):
+    visible = accessible_cloning_constructs(request.user)
+    left = get_object_or_404(visible, pk=construct_id)
+    candidates = visible.exclude(pk=left.pk)
+    right = get_object_or_404(candidates, pk=other_id) if other_id is not None else None
+    template = "core/compare_constructs.html"
+    context = {"left": left, "right": right}
+    try:
+        before = revision_fields(left)
+        after = revision_fields(right) if right else None
+    except ArchiveError:
+        context["error"] = "Archive unavailable. A saved record failed its integrity check."
+        return render(request, template, context, status=409)
+    if before is None or (right and after is None):
+        context["error"] = "Comparison requires two archived records. A historical record has no archive."
+        return render(request, template, context, status=409)
+    if right:
+        context["changes"] = [
+            (label, value, after[label]) for label, value in before.items() if value != after[label]
+        ]
+    else:
+        candidates = candidates.filter(archive_version__in=[1, 2]).only("name", "created_at")
+        query = request.GET.get("q", "").strip()
+        if query:
+            candidates = candidates.filter(name__icontains=query)
+        context["page_obj"], context["query_string"] = paginate_queryset(
+            request, candidates.order_by("-created_at", "-pk")
+        )
+    return render(request, template, context)

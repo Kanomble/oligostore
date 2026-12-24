@@ -20,6 +20,9 @@
             {% if not construct.is_valid %}
             <a href="{% url 'cloning_construct_create' %}?review_construct={{ construct.id }}" class="btn btn-warning btn-outline">Review Setup</a>
             {% endif %}
+            {% if construct.detail_display_snapshot.review %}
+            <a href="{% url 'choose_comparison' construct.id %}" class="btn btn-outline">Compare revisions</a>
+            {% endif %}
             <a href="{% url 'cloning_construct_linear_view' construct.id %}" class="btn btn-outline">Linear View</a>
             <a href="{% url 'cloning_construct_download_genbank' construct.id %}" class="btn btn-outline">Download GenBank</a>
             <a href="{% url 'cloning_construct_list' %}" class="btn btn-ghost">Back</a>

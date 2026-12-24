@@ -19,7 +19,7 @@ from .views.cloning import (
     cloning_construct_save_sequence_file,
 )
 from .views.home import home
-from .views.review import sequencefile_review, sequencefile_review_filter
+from .views.review import compare_constructs, sequencefile_review, sequencefile_review_filter
 from .views.primerpairs import (
     download_selected_primerpairs,
     primerpair_combined_create,
@@ -108,6 +108,8 @@ urlpatterns = [
     path("cloning/constructs/", cloning_construct_list, name="cloning_construct_list"),
     path("cloning/constructs/create/", cloning_construct_create, name="cloning_construct_create"),
     path("cloning/constructs/<int:construct_id>/", cloning_construct_detail, name="cloning_construct_detail"),
+    path("cloning/constructs/<int:construct_id>/compare/", compare_constructs, name="choose_comparison"),
+    path("cloning/constructs/<int:construct_id>/compare/<int:other_id>/", compare_constructs, name="compare_constructs"),
     path("cloning/constructs/<int:construct_id>/linear-view/", cloning_construct_linear_view, name="cloning_construct_linear_view"),
     path(
         "cloning/constructs/<int:construct_id>/save/sequence-file/",

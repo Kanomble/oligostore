@@ -260,6 +260,45 @@ class ArchiveIntegrityTests(TestCase):
         self.download = reverse("cloning_construct_download_genbank", args=[self.saved.pk])
         self.save = reverse("cloning_construct_save_sequence_file", args=[self.saved.pk])
 
+    def test_comparison_rechecks_both_permissions_and_integrity(self):
+        choose = reverse("choose_comparison", args=[self.saved.pk])
+        self.assertContains(self.client.get(self.detail), choose)
+        other = CloningConstruct.objects.get(pk=self.saved.pk)
+        other.pk = None
+        other.creator = User.objects.create_user(username="other_author")
+        other.name = "Private copy"
+        other.save()
+        compare = reverse("compare_constructs", args=[self.saved.pk, other.pk])
+        swap = reverse("compare_constructs", args=[other.pk, self.saved.pk])
+        self.assertNotContains(self.client.get(choose), other.name)
+        self.assertEqual(self.client.get(compare).status_code, 404)
+        self.assertEqual(self.client.get(swap).status_code, 404)
+        other.users.add(self.user)
+        self.assertContains(self.client.get(choose), compare)
+        self.assertNotContains(self.client.get(choose, {"q": "absent"}), compare)
+        page = self.client.get(compare)
+        self.assertEqual(page.context["changes"], [("Name", self.saved.name, other.name)])
+        self.assertContains(page, swap)
+        self.assertNotContains(page, self.content)
+        self.assertEqual(self.client.post(compare).status_code, 405)
+        other.name = self.saved.name
+        other.save()
+        self.assertContains(self.client.get(compare), "The compared fields match")
+        other.detail_display_snapshot = {}
+        other.save()
+        for url in (compare, swap):
+            self.assertContains(self.client.get(url), "Archive unavailable", status_code=409)
+        other.users.remove(self.user)
+        self.assertEqual(self.client.get(compare).status_code, 404)
+
+    def test_comparison_will_not_reconstruct_legacy_records(self):
+        old = CloningConstruct.objects.create(name="Historical", creator=self.user)
+        old.users.add(self.user)
+        url = reverse("compare_constructs", args=[self.saved.pk, old.pk])
+        with patch("core.services.cloning_exports._resolve_construct_asset") as resolve:
+            self.assertContains(self.client.get(url), "two archived records", status_code=409)
+            resolve.assert_not_called()
+
     def test_existing_archive_remains_readable_without_original_media(self):
         self.assertContains(self.client.get(self.detail), "Source revisions")
         with patch.object(SeqIO, "read", wraps=SeqIO.read) as parse:
