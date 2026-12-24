@@ -11,6 +11,7 @@ from Bio.SeqRecord import SeqRecord
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -298,6 +299,30 @@ class ArchiveIntegrityTests(TestCase):
         with patch("core.services.cloning_exports._resolve_construct_asset") as resolve:
             self.assertContains(self.client.get(url), "two archived records", status_code=409)
             resolve.assert_not_called()
+
+    def test_archive_check_counts_without_writes_or_record_content(self):
+        legacy = CloningConstruct.objects.create(name="Historical row", creator=self.user)
+        broken = CloningConstruct.objects.create(
+            name="Confidential row", creator=self.user, archive_version=2,
+            detail_display_snapshot={},
+        )
+        output = StringIO()
+        with self.assertNumQueries(1), self.assertRaisesRegex(CommandError, "integrity check failed"):
+            call_command("check_archives", stdout=output)
+        self.assertIn("Verified 1 · Historical without archive 1 · Damaged 1", output.getvalue())
+        self.assertNotIn(broken.name, output.getvalue())
+        self.assertNotIn("#", output.getvalue())
+        self.assertNotIn(self.content, output.getvalue())
+        output = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("check_archives", "--show-ids", stdout=output)
+        self.assertIn(f"construct #{broken.pk}", output.getvalue())
+        for row in (legacy, self.saved):
+            call_command("check_archives", "--id", str(row.pk), stdout=StringIO())
+        with self.assertRaisesRegex(CommandError, "No matching"):
+            call_command("check_archives", "--id", "0", stdout=StringIO())
+        broken.refresh_from_db()
+        self.assertEqual(broken.detail_display_snapshot, {})
 
     def test_existing_archive_remains_readable_without_original_media(self):
         self.assertContains(self.client.get(self.detail), "Source revisions")
