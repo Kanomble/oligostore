@@ -17,6 +17,7 @@ from django.urls import reverse
 
 from core.models import CloningConstruct, PCRProduct, SequenceFile
 from core.services import cloning, cloning_exports
+from core.services.construct_archive import snapshot_checksum
 
 
 class UnsupportedPreviewTests(TestCase):
@@ -452,12 +453,43 @@ class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
         self.assertContains(self.client.get(self.detail), "Archive unavailable")
         self.assertEqual(self.client.get(self.download).status_code, 400)
 
+    def test_invalid_display_blocks_comparison_and_maintenance_check_even_with_valid_checksum(self):
+        self.snapshot["review"]["version"] = self.saved.archive_version = 2
+        self.snapshot["junction_contexts"] = [None]
+        self.snapshot["snapshot_sha256"] = snapshot_checksum(self.snapshot)
+        self.saved.save()
+        choose = reverse("choose_comparison", args=[self.saved.pk])
+        self.assertContains(self.client.get(choose), "Archive unavailable", status_code=409)
+        with self.assertRaisesRegex(CommandError, "integrity check failed"):
+            call_command("check_archives", stdout=StringIO())
+        self.assertEqual(self.client.get(self.download).status_code, 400)
+
+    def test_archive_rejects_malformed_source_metadata_without_loading_originals(self):
+        source = self.snapshot["review"]["sources"][1]
+        for field, invalid in (("name", None), ("sha256", "z" * 64), ("circular", "false")):
+            with self.subTest(field=field):
+                original = source[field]
+                source[field] = invalid
+                self.saved.save()
+                self.assertContains(self.client.get(self.detail), "Archive unavailable")
+                self.assertEqual(self.client.get(self.download).status_code, 400)
+                source[field] = original
+
     def test_inconsistent_metadata_blocks_all_read_paths(self):
         for change in (
             {"left_enzyme": "changed"}, {"vector_record_id": "changed"},
             {"insert_fragment_index": 1}, {"assembled_length": 100},
             {"archive_version": 2}, {"archive_version": 0},
             {"detail_display_snapshot": {}}, {"detail_display_snapshot": {"validation_version": 1}},
+            {"detail_display_snapshot": dict(self.snapshot, junction_contexts=[None])},
+            {"detail_display_snapshot": dict(self.snapshot, cut_site_previews=[
+                {"enzyme_name": "A", "site_sequence": "", "vector_cut_positions": "12"},
+            ])},
+            {"detail_display_snapshot": dict(self.snapshot, source_errors="unexpected")},
+            {"detail_display_snapshot": dict(self.snapshot, junction_context_window=True)},
+            {"detail_display_snapshot": dict(self.snapshot, review=dict(
+                self.snapshot["review"], result=dict(self.snapshot["review"]["result"], circular=0)
+            ))},
         ):
             with self.subTest(change=change):
                 CloningConstruct.objects.filter(pk=self.saved.pk).update(**change)

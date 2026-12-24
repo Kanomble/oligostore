@@ -3,8 +3,11 @@
 from hashlib import sha256
 from io import StringIO
 import json
+import re
 
 from Bio import SeqIO
+
+from .construct_display import validate_archive_display
 
 
 class ArchiveError(ValueError):
@@ -25,6 +28,10 @@ def _check_source(construct, role, source):
     if (
         not identifier
         or source["role"] != role
+        or not isinstance(source["name"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
+        or type(source["circular"]) is not bool
+        or (source["fragment"] is not None and type(source["fragment"]) is not int)
         or source["choice"] != f"{kind}:{identifier}"
         or source["record"] != getattr(construct, f"{role}_record_id")
         or source["fragment"] != getattr(construct, f"{role}_fragment_index")
@@ -53,6 +60,7 @@ def verified_archive(construct):
                 raise ArchiveError()
         elif review["version"] != 1 or "snapshot_sha256" in snapshot:
             raise ArchiveError()
+        validate_archive_display(snapshot)
         if review["plan"] != {
             "strategy": construct.assembly_strategy,
             "left": construct.left_enzyme,
@@ -62,9 +70,10 @@ def verified_archive(construct):
         for role, source in zip(("vector", "insert"), review["sources"], strict=True):
             _check_source(construct, role, source)
         if (
-            result["length"] != construct.assembled_length
+            type(result["length"]) is not int
+            or result["length"] != construct.assembled_length
             or result["length"] != len(construct.assembled_sequence)
-            or result["circular"] != construct.is_circular
+            or result["circular"] is not construct.is_circular
             or result["sha256"] != sha256(construct.assembled_sequence.encode()).hexdigest()
             or result["export_sha256"] != sha256(content.encode()).hexdigest()
         ):

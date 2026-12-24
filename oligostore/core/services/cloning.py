@@ -11,6 +11,13 @@ from django.db import IntegrityError, transaction
 from ..access import accessible_pcr_products, accessible_sequence_files
 from ..models import CloningConstruct
 from .construct_archive import ArchiveError, snapshot_checksum, verified_archive
+from .construct_display import (
+    CloningConstructDetailDisplay,
+    CloningCutSitePreview,
+    CloningJunctionContext,
+    deserialize_detail_display,
+    serialize_detail_display,
+)
 from .ownership import assign_creator, grant_user_access
 from .search_session import SearchUnavailable, search
 from .sequence_records import IUPAC_DNA_BASES, get_sequence_records
@@ -89,14 +96,6 @@ class RestrictionEnd:
 class CompatibilityResult:
     is_compatible: bool
     reason: str = ""
-
-
-@dataclass(frozen=True)
-class CloningCutSitePreview:
-    enzyme_name: str
-    site_sequence: str
-    vector_cut_positions: tuple[int, ...] = field(default_factory=tuple)
-    insert_recognition_site_positions: tuple[int, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -491,17 +490,6 @@ class CloningDigestSequenceView:
 
 
 @dataclass(frozen=True)
-class CloningJunctionContext:
-    label: str
-    left_context: str
-    right_context: str
-
-    @property
-    def display(self) -> str:
-        return f"{self.left_context}|{self.right_context}"
-
-
-@dataclass(frozen=True)
 class CloningConstructPreview:
     vector_asset: ResolvedCloningAsset
     insert_asset: ResolvedCloningAsset
@@ -526,14 +514,6 @@ class CloningConstructPreview:
     @property
     def unsupported(self):
         return self.diagnostic == ValidationDiagnostic.MISSING_JUNCTION_EVIDENCE
-
-
-@dataclass(frozen=True)
-class CloningConstructDetailDisplay:
-    junction_context_window: int
-    cut_site_previews: tuple[CloningCutSitePreview, ...] = field(default_factory=tuple)
-    junction_contexts: tuple[CloningJunctionContext, ...] = field(default_factory=tuple)
-    source_errors: tuple[str, ...] = field(default_factory=tuple)
 
 
 TEMPLATE_SEQUENCE_FILENAMES = (
@@ -2943,67 +2923,6 @@ def _build_junction_context(*, sequence: str, boundary_index: int, window: int, 
     )
 
 
-def _serialize_detail_display(
-    detail_display: CloningConstructDetailDisplay,
-) -> dict:
-    return {
-        "validation_version": 1,
-        "junction_context_window": detail_display.junction_context_window,
-        "cut_site_previews": [
-            {
-                "enzyme_name": preview.enzyme_name,
-                "site_sequence": preview.site_sequence,
-                "vector_cut_positions": list(preview.vector_cut_positions),
-                "insert_recognition_site_positions": list(preview.insert_recognition_site_positions),
-            }
-            for preview in detail_display.cut_site_previews
-        ],
-        "junction_contexts": [
-            {
-                "label": junction.label,
-                "left_context": junction.left_context,
-                "right_context": junction.right_context,
-            }
-            for junction in detail_display.junction_contexts
-        ],
-        "source_errors": list(detail_display.source_errors),
-    }
-
-
-def _deserialize_detail_display(snapshot: dict) -> CloningConstructDetailDisplay:
-    return CloningConstructDetailDisplay(
-        junction_context_window=int(
-            snapshot.get("junction_context_window", CloningConstruct.JUNCTION_CONTEXT_WINDOW)
-        ),
-        cut_site_previews=tuple(
-            CloningCutSitePreview(
-                enzyme_name=str(preview.get("enzyme_name", "")),
-                site_sequence=str(preview.get("site_sequence", "")),
-                vector_cut_positions=tuple(
-                    int(position) for position in preview.get("vector_cut_positions", [])
-                ),
-                insert_recognition_site_positions=tuple(
-                    int(position)
-                    for position in preview.get(
-                        "insert_recognition_site_positions",
-                        preview.get("insert_site_positions", []),
-                    )
-                ),
-            )
-            for preview in snapshot.get("cut_site_previews", [])
-        ),
-        junction_contexts=tuple(
-            CloningJunctionContext(
-                label=str(junction.get("label", "")),
-                left_context=str(junction.get("left_context", "")),
-                right_context=str(junction.get("right_context", "")),
-            )
-            for junction in snapshot.get("junction_contexts", [])
-        ),
-        source_errors=tuple(str(message) for message in snapshot.get("source_errors", [])),
-    )
-
-
 def _build_detail_display_from_preview(
     preview_data: CloningConstructPreview,
 ) -> CloningConstructDetailDisplay:
@@ -3080,8 +2999,8 @@ def load_construct_detail(construct):
     record = verified_archive(construct)
     if detail_display_snapshot:
         try:
-            return _deserialize_detail_display(detail_display_snapshot), record
-        except (AttributeError, TypeError, ValueError) as exc:
+            return deserialize_detail_display(detail_display_snapshot), record
+        except (AttributeError, TypeError, ValueError, OverflowError) as exc:
             raise ArchiveError() from exc
 
     try:
@@ -3218,7 +3137,7 @@ def prepare_cloning_construct(*, name: str, description: str, preview_data: Clon
         is_circular=preview_data.is_circular,
         is_valid=preview_data.is_valid,
         validation_messages=list(preview_data.validation_messages),
-        detail_display_snapshot=_serialize_detail_display(detail_display),
+        detail_display_snapshot=serialize_detail_display(detail_display),
     )
     assign_creator(construct, user)
     content = export_cloning_construct_genbank(construct)
