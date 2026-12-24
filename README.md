@@ -42,7 +42,7 @@ docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-The repository includes core migrations through 0008. For an existing
+The repository includes core migrations through 0010. For an existing
 installation, back up the database and compare `python manage.py showmigrations core`
 and `python manage.py migrate --plan` inside the web container with the deployed
 migration files. If the names and schema match, apply pending migrations normally.
@@ -72,14 +72,31 @@ result with the current request. If the review is stale, run preview again.
 Existing clients must submit the current form values, including the opaque
 choice IDs. Python callers of `create_cloning_construct` and
 `save_cloning_construct` must also supply `preview_token`.
+
+Each preview includes a fresh signed submission ID in its token. Retrying
+the same save returns the existing accessible record after rechecking the
+review and permissions. Run a fresh preview to save a second copy with
+identical content. Migration 0009 adds a unique ID for these submissions.
+Earlier records have no ID. Deleting a record also removes its ID, so a
+still-valid request can create the record again after deletion.
+
+The parsed record cache now compares exact input bytes, even when a
+replacement file has the same size and timestamp. Each lookup reads the
+file. Up to eight inputs of at most 1 MiB each are cached per process.
+Larger files are parsed directly on each request.
+
 New records keep the reviewed GenBank text in the existing JSON snapshot.
 The detail page shows the input and export checksums under **Source revisions
 and export**. Downloads, the linear view and saved sequence files use the
 archive. **Archived** in the list indicates that stored data is present.
 Opening or exporting a record checks its plan, source references, sequence,
 length, topology and export. Version 2 also checksums the display metadata.
-Version 1 remains readable without migration. Run preview again if a preview
-was open before this update.
+Migration 0010 stores the archive version separately from the snapshot.
+It copies declared versions 1 and 2, flags unknown archive evidence with
+zero and leaves unmarked historical records unchanged. A missing snapshot
+on a marked record blocks display and export. If all archive evidence was
+already lost before migration, the app cannot distinguish that record from
+a historical one. Run preview again for any forms open before this update.
 
 An inconsistent record shows **Archive unavailable** and cannot be exported.
 Restore the affected record from a known good backup. The checksums detect

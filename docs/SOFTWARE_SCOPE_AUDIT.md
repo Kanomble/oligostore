@@ -1,7 +1,7 @@
 # Oligostore software scope audit
 
 Reviewed `codex/assembly-audit` at `0f66e46` on 23 December 2026.
-Updated on 24 December 2026 after the high-priority fixes. The
+Updated on 24 December 2026 after the high- and medium-priority fixes. The
 [assembly audit](CODEX_ASSEMBLY_AUDIT.md) tracks the original findings separately.
 
 ## High-priority fixes completed
@@ -15,13 +15,11 @@ does not withdraw a shared archive. Removing construct access blocks detail,
 linear view, download and file save. The protection above applies to database
 relationships. Keep separate backups of media and named templates.
 
-## Remaining work
+## Medium-priority fixes completed
 
-| Priority | Evidence in this checkout | Recommended change and acceptance test |
-| --- | --- | --- |
-| Medium | [The parsed record cache](../oligostore/core/services/sequence_records.py#L33) keys records by path, format, modification time and loader. The [review](../oligostore/core/services/preview_revision.py#L9) hashes the loaded data. | Test replacing a temporary file at the same path while preserving its timestamp. Confirm that a new request detects different content and rejects the previous review. This is a risk identified by inspection, not a reproduced failure. |
-| Medium | [The save service](../oligostore/core/services/cloning.py#L3234) checks a review token and inserts a row. The token describes reviewed content, with no distinct submission identity. | Test double-clicks and concurrent retries. If duplicate records are unintended, issue a separate per-submission ID and enforce uniqueness in the database. A deliberate new submission must still allow the same content. |
-| Medium | [Archive detection](../oligostore/core/services/construct_archive.py#L35) uses keys inside the snapshot itself. Partial damage is detected, but losing all archive keys can look like an older record. | Consider an independent archive-format marker. Test complete snapshot loss as well as partial loss. Preserve genuine historical records and avoid guessing the version of ambiguous rows during migration. |
+* **Cache invalidation** (`9a85454`). A replacement with the same path, size and timestamp reproduced the stale save. The [record cache](../oligostore/core/services/sequence_records.py) now compares and parses the same bytes. Inputs over 1 MiB bypass the cache. A changed source invalidates the previous review.
+* **Duplicate submissions** (`967a050`). Each [signed preview](../oligostore/core/services/preview_revision.py) carries a fresh ID. A database uniqueness constraint prevents duplicate inserts. [Concurrent retry tests](../oligostore/core/tests/test_submissions.py) verify that two callers receive the same record, a separate review can save identical content and a retry cannot restore revoked access.
+* **Archive detection** (`f4f5cb3`). [Archive verification](../oligostore/core/services/construct_archive.py) compares the snapshot with a separate version field. Missing or inconsistent marked snapshots block display and export. The [upgrade test](../oligostore/core/tests/test_archive_migration.py) checks historical, versioned and ambiguous records. Complete loss before migration cannot be identified without independent evidence.
 
 ## Product scope and licensing
 
@@ -47,10 +45,10 @@ of a reference application does not establish the safety of a proposed use.
 
 ## Verification
 
-All 195 Django tests passed with local media enabled. All eight JavaScript
+All 203 Django tests passed with local media enabled. All eight JavaScript
 tests passed. Django reported no system issues or migration drift.
-Migrations 0006–0008 were applied to the local development database.
-PostgreSQL added the cleanup table and index without rewriting saved records.
+Migrations 0006–0010 were applied to the local development database.
+The upgrade test verified that migration 0010 preserves stored snapshots.
 The [deletion tests](../oligostore/core/tests/test_deletion.py) use isolated
 test records and temporary storage.
 
