@@ -6,7 +6,7 @@ from typing import Optional
 
 from Bio.Restriction import CommOnly
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from ..access import accessible_pcr_products, accessible_sequence_files
 from ..models import CloningConstruct
@@ -3232,18 +3232,28 @@ def prepare_cloning_construct(*, name: str, description: str, preview_data: Clon
 
 
 def save_cloning_construct(*, name, description, preview_data, user, preview_token=""):
-    from django.utils.crypto import constant_time_compare
-    from .preview_revision import review_token
+    from .preview_revision import verified_submission_id
 
     construct = prepare_cloning_construct(
         name=name, description=description, preview_data=preview_data, user=user,
     )
-    if not constant_time_compare(preview_token, review_token(construct, user)):
-        raise ValueError("The preview is missing or out of date. Run preview again.")
-    with transaction.atomic():
-        construct.save()
-        grant_user_access(construct, user)
-        return construct
+    construct.submission_id = verified_submission_id(construct, user, preview_token)
+    try:
+        with transaction.atomic():
+            construct.save(force_insert=True)
+            grant_user_access(construct, user)
+    except IntegrityError:
+        # A concurrent insert can win only once. Look up the winner after
+        # rollback so a failed grant cannot leave a partially saved record.
+        existing = CloningConstruct.objects.filter(
+            submission_id=construct.submission_id, creator=user,
+        ).first()
+        if existing is None:
+            raise
+        if not existing.users.filter(pk=user.pk).exists():
+            raise ValueError("This saved construct is no longer available.")
+        return existing
+    return construct
 
 
 def create_cloning_construct(

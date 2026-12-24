@@ -2474,6 +2474,13 @@ class CloningViewTests(TestCase):
         response = self.client.post(url, reviewed)
 
         construct = CloningConstruct.objects.get(name="Same Enzyme Replacement Construct")
+        self.assertIsNotNone(construct.submission_id)
+        retry = self.client.post(url, reviewed)
+        self.assertEqual(retry.status_code, 302)
+        self.assertEqual(retry.url, response.url)
+        self.assertEqual(CloningConstruct.objects.count(), 1)
+        fresh = self.client.post(url, data | {"step": "preview"})
+        self.assertNotEqual(fresh.context["preview_token"], token)
         self.assertRedirects(
             response,
             reverse("cloning_construct_detail", args=[construct.id]),

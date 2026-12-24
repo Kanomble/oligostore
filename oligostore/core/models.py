@@ -459,6 +459,7 @@ class CloningConstruct(AccessControllModel):
     is_valid = models.BooleanField(default=False)
     validation_messages = models.JSONField(default=list, blank=True)
     detail_display_snapshot = models.JSONField(default=dict, blank=True)
+    submission_id = models.UUIDField(null=True, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -2,8 +2,10 @@
 
 from hashlib import sha256
 import json
+from uuid import UUID, uuid4
 
 from django.core.signing import Signer
+from django.utils.crypto import constant_time_compare
 
 
 def source_revision(asset, choice):
@@ -48,8 +50,24 @@ def build_review(preview, genbank):
     }
 
 
-def review_token(construct, user):
-    return signature("review", [
-        user.pk, construct.name, construct.description, construct.validation_messages,
+def _signed_submission(construct, user, submission_id):
+    digest = signature("review", [
+        submission_id.hex, user.pk, construct.name, construct.description, construct.validation_messages,
         construct.detail_display_snapshot["snapshot_sha256"],
     ])
+    return f"{submission_id.hex}.{digest}"
+
+
+def review_token(construct, user):
+    return _signed_submission(construct, user, uuid4())
+
+
+def verified_submission_id(construct, user, token):
+    message = "The preview is missing or out of date. Run preview again."
+    try:
+        submission_id = UUID((token or "").partition(".")[0])
+    except (ValueError, AttributeError):
+        raise ValueError(message) from None
+    if not constant_time_compare(token, _signed_submission(construct, user, submission_id)):
+        raise ValueError(message)
+    return submission_id
