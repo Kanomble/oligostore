@@ -99,6 +99,11 @@ class SequenceFileModelTests(TestCase):
 
 
 class PrimerAndProjectModelTests(TestCase):
+    def setUp(self):
+        super().setUp()
+        media = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(self.settings(MEDIA_ROOT=media))
+
     @classmethod
     def setUpTestData(cls):
         cls.creator = User.objects.create_user(

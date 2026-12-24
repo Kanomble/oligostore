@@ -61,14 +61,14 @@ class BrowserTests(StaticLiveServerTestCase):
     def element(self, selector):
         return self.browser.find_element(By.CSS_SELECTOR, selector)
 
-    def submit(self, selector):
-        # A POST can reload the same URL. Wait for a new, fully loaded
-        # document without asking ChromeDriver to inspect a discarded node.
-        started = self.browser.execute_script("return performance.timeOrigin")
+    def submit(self, selector, expected):
+        # A POST can reload the same URL. Each destination has a landmark
+        # absent from the submitting page, including both error states.
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, expected))
         self.element(selector).click()
         self.wait.until(lambda driver: driver.execute_script(
-            "return performance.timeOrigin !== arguments[0] && document.readyState === 'complete'",
-            started,
+            "return document.readyState === 'complete' && !!document.querySelector(arguments[0])",
+            expected,
         ))
 
     def assert_status(self, expected):
@@ -100,10 +100,10 @@ class BrowserTests(StaticLiveServerTestCase):
             )
 
     def preview(self):
-        self.submit("main button[type=submit]")
+        self.submit("main button[type=submit]", "#cloning-assembly-preview-form")
         Select(self.element("#id_left_enzyme")).select_by_value("one")
         Select(self.element("#id_right_enzyme")).select_by_value("two")
-        self.submit("#cloning-assembly-preview-form button[type=submit]")
+        self.submit("#cloning-assembly-preview-form button[type=submit]", "[data-cloning-save-form] button")
         self.assertTrue(self.element("[data-cloning-save-form] button").is_enabled())
 
     def test_edit_locks_save_and_server_rejects_an_outdated_review(self):
@@ -123,7 +123,7 @@ class BrowserTests(StaticLiveServerTestCase):
         self.assertFalse(warning.is_displayed())
         self.assertTrue(save.is_displayed() and save.is_enabled())
         self.draft.detail_display_snapshot["snapshot_sha256"] = "b" * 64
-        self.submit("[data-cloning-save-form] button")
+        self.submit("[data-cloning-save-form] button", "main [role=alert]")
         self.assertIn("Run preview again", self.element("main").text)
         self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-cloning-save-form]"))
         self.assertFalse(CloningConstruct.objects.exists())
@@ -131,7 +131,7 @@ class BrowserTests(StaticLiveServerTestCase):
     def test_search_failure_retains_input_and_allows_clean_retry(self):
         self.choose_assets()
         self.choices.side_effect = SearchUnavailable()
-        self.submit("main button[type=submit]")
+        self.submit("main button[type=submit]", "[data-error-code=search_unavailable]")
         self.assert_status(503)
         self.assertIn("No construct was saved", self.element("[data-error-code=search_unavailable]").text)
         self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-cloning-save-form], #cloning-map-data"))
@@ -150,7 +150,7 @@ class BrowserTests(StaticLiveServerTestCase):
         self.choose_assets()
         self.preview()
         self.shared.users.remove(self.viewer)
-        self.submit("[data-cloning-save-form] button")
+        self.submit("[data-cloning-save-form] button", "main [role=alert]")
         self.assertIn("Selected sequence file is not available", self.element("main").text)
         self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "[data-cloning-save-form]"))
         self.assertFalse(CloningConstruct.objects.exists())
@@ -164,11 +164,14 @@ class BrowserTests(StaticLiveServerTestCase):
         search = self.element("input[type=search]")
         search.send_keys("example", Keys.TAB)
         self.assertEqual(self.browser.switch_to.active_element, self.element("select[name=origin]"))
-        self.submit("main form:has(input[type=search]) button")
-        self.submit("button[value=save]")
+        self.submit("main form:has(input[type=search]) button", "button[value=save]")
+        self.submit("button[value=save]", "button[value=forget]")
         self.assertIn("Use saved filter", self.element("main").text)
         self.shared.users.remove(self.viewer)
-        self.submit("button[value=forget]")
+        self.element("button[value=forget]").click()
+        self.wait.until(lambda driver: driver.execute_script(
+            "return document.readyState === 'complete' && performance.getEntriesByType('navigation')[0].responseStatus === 404"
+        ))
         self.assert_status(404)
         self.visit("sequencefile_review", self.shared.pk)
         self.assert_status(404)
