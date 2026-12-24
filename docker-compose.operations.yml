@@ -1,5 +1,9 @@
 name: oligostore-operations
 
+networks:
+  default:
+    internal: true
+
 services:
   rehearsal-db:
     image: postgres:15
@@ -14,6 +18,9 @@ services:
       retries: 20
 
   checks:
+    shm_size: 512mb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ./oligostore
       dockerfile: Dockerfile.operations
@@ -26,4 +33,5 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: rehearsal
       POSTGRES_DB: postgres
-    command: ["python", "manage.py", "test", "core.tests.operations.restore", "-v", "2"]
+    command: ["python", "-W", "error:Function deprecated", "manage.py", "test",
+              "core.tests.operations.restore", "core.tests.operations.browser", "-v", "2"]

@@ -41,3 +41,15 @@ jobs:
         with:
           node-version: "24"
       - run: node --test oligostore/static/js/cloning_assembly_state.test.js
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rehearse database and file recovery and run Chromium regressions
+        run: >-
+          docker compose -f docker-compose.operations.yml up --build
+          --abort-on-container-exit --exit-code-from checks --attach checks
+      - name: Remove the disposable stack
+        if: always()
+        run: docker compose -f docker-compose.operations.yml down

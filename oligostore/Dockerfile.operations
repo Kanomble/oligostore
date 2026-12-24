@@ -1,10 +1,25 @@
+FROM node:24-bookworm-slim AS styles
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY tailwind.config.cjs .
+COPY core/templates/ core/templates/
+COPY static/ static/
+RUN ./node_modules/.bin/tailwindcss -c ./tailwind.config.cjs -i ./static/css/src/styles.css -o /styles.css --minify
+
 FROM python:3.11-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-15
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends chromium chromium-driver fonts-liberation \
+    && python -m pip install --no-cache-dir selenium==4.30.0 \
+    && python -m pip check \
+    && useradd --create-home runner
 COPY manage.py .
 COPY oligostore/ oligostore/
 COPY core/ core/
 COPY static/ static/
+COPY --from=styles /styles.css static/css/dist/styles.css
+USER runner
