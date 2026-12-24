@@ -56,10 +56,16 @@ automatic fragment or orientation selection, junction optimization and
 experimental design remain outside this work. The availability or license
 of a reference application does not establish the safety of a proposed use.
 
+## Saved-record follow-up
+
+* **Source permissions** (`051d164`). [Saved-record queries](../oligostore/core/services/construct_reads.py) use archived source names for display and search. Older records require current access to linked files, products and parent files. Owners retain the delete action.
+* **Archive consistency** (`b489b58`). The shared archive check validates source metadata and [display sections](../oligostore/core/services/construct_display.py) before display, comparison or export. It also runs in `check_archives`.
+* **Historical labels** (`6f25ddf`). List and detail pages distinguish archived and historical results. Historical detail and linear views explain that annotations can change.
+
 ## Verification
 
-All 214 Django tests passed with local media enabled. In the clean image,
-208 passed and six private-media tests were skipped. Model tests now keep
+All 218 Django tests passed with local media enabled. In the clean image,
+212 passed and six private-media tests were skipped. Model tests now keep
 synthetic uploads in temporary storage. All eight JavaScript tests passed.
 Django reported no system issues or migration drift.
 The separate recovery test and four Chromium tests passed five times in succession

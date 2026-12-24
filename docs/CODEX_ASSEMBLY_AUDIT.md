@@ -43,16 +43,37 @@ order. A partial entry leaves the remaining acceptance criteria open.
 | Phase and finding | Work verified locally | Remaining scope |
 | --- | --- | --- |
 | A · P2-10 | Tracked migrations 0001–0005, direct dependency pins, default discovery and CI workflow. Six private-media cases are opt-in. | Hosted CI and a real existing-install upgrade remain unverified. |
-| B · P0-01 | The unsupported full-insert path returns a typed error and no product. The form rejects conflicting values. Invalid previews have no save action. Old sequences remain stored with conservative labeling. | Other incomplete evidence and ambiguous candidates remain in P0-03 and P0-05. |
+| B · P0-01 | The unsupported full-insert path returns a typed error and no product. The form rejects conflicting values. Invalid previews have no save action. Saved pages distinguish archived, historical and unverified records. Historical pages warn that annotations may change with current sources. | Other incomplete evidence and ambiguous candidates remain in P0-03 and P0-05. |
 | C · P0-02 | Map overlays are separate from submitted state. The wizard reports backend failures as HTTP 503 with `search_unavailable` and discards partial results. A successful empty search stays distinct. | Canonical topology and cut coordinates, origin handling and closure checks remain open. |
 | C · P0-03 | Input guards reject empty or malformed data. | End representation, orientation and compatibility invariants remain open. |
 | C · P0-04 | Form choices use server-generated IDs bound to user, sources, role, pair and existing choice labels. Raw, stale and foreign choices fail. Map clicks inspect overlays only. | The existing server still offers explicit fragment options only for its previously supported mode. No multi-enzyme fragment engine or map-to-plan selection was added. |
 | C · P0-05 | Explicit form fields prevent overlay changes from silently editing the plan. | The underlying candidate search, implicit alternatives and orientation selection are unchanged. |
 | D · P0-06 | Archived exports preserve the original annotation output. | Reverse, clipped and wrapped feature projection remain uncorrected. Reproducibility does not establish feature accuracy. |
-| D · P1-07 | The existing display snapshot now includes a versioned review with source identities, checksums, topology, choices and result metadata. | Two source roles remain. No general ordered multi-part schema or new database columns. |
-| D · P1-08 | Detail, linear view, download and file save share archive checks. Version 2 includes a checksum over the display metadata and review. Version 1 remains readable. A failed file access grant rolls back the database row and removes only the newly written file. | Preview preparation still invokes existing validation and export code. Pre-archive records retain their historical read path. Source deletion rules remain unchanged. |
+| D · P1-07 | The display snapshot includes a versioned review with source identities, checksums, topology, choices and result metadata. Migrations 0009 and 0010 added a unique submission ID and an independent archive version. | Two source roles remain. No general ordered multi-part schema. |
+| D · P1-08 | Detail, linear view, download, file save, comparison and the maintenance command share archive checks. Version 2 also checksums display metadata and the review. Version 1 remains readable. Linked sources are protected from deletion. A failed file access grant rolls back the row and removes only the newly written file. | Preview preparation still invokes existing validation and export code. Pre-archive exports depend on current sources. Version 1 cannot detect every change to well-formed metadata. |
 | E · P1-09 | Unsupported strategies fail visibly at all three POST steps, with no default strategy fallback. | No Golden Gate design engine or workflow. The tested shared-engine prerequisite is unmet. |
-| F · P2-10 | Keyboard inspection, labeled controls, immediate stale state, bounded map display, duplicate-record rejection, configured template allowlist and documentation. | Full candidate limits, broad performance profiling, exhaustive browser coverage and the remaining module split are open. |
+| F · P2-10 | Keyboard inspection, labeled controls, immediate stale state, bounded map display, duplicate-record rejection and configured template allowlist. Saved-record queries and display serialization now have separate modules. CI includes a recovery rehearsal and four Chromium tests. | Full candidate limits, broad performance profiling, exhaustive browser coverage and the remaining module split are open. |
+
+### Saved-record follow-up on 24 December 2026
+
+Archive list labels, detail labels and search use names saved at review time.
+Sharing the archive does not reveal later source renames. Opening a record
+without an archive requires access to every linked file, product and product
+parent. When access is missing, the list hides source names and actions
+that need those sources. The owner can still delete the record.
+
+The [regressions](../oligostore/core/tests/test_assembly.py) cover revoked
+and restored access, private renames, historical labels and malformed
+display or source metadata. The archive checker rejects malformed display
+sections even when a version 2 checksum matches. List badges indicate
+stored archive evidence. Opening the record performs the full check.
+
+All 218 Django tests passed locally with private media, along with eight
+JavaScript tests, the recovery rehearsal and four Chromium tests. System
+and migration checks passed. The read-only local archive check found one
+verified record and zero damaged records.
+
+### Earlier browser and performance checks
 
 Browser smoke checks used an isolated rendered test response with form submission
 disabled. The IDE Browser verified overlay changes, Space on a marker, stale
