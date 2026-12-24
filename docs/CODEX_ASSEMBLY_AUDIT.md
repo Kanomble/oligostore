@@ -33,6 +33,9 @@ Default Django discovery passed 167 cases and skipped the six media cases.
 
 ### Implementation follow-up by finding
 
+See the [follow-up scope audit](SOFTWARE_SCOPE_AUDIT.md) for prioritized
+data protection, interoperability and testing work at `0f66e46`.
+
 The original findings and acceptance criteria below describe the audited
 baseline. This table records changes on `codex/assembly-audit` in execution
 order. A partial entry leaves the remaining acceptance criteria open.

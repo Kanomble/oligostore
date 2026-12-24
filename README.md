@@ -42,7 +42,7 @@ docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-The repository includes the existing core migrations through 0005. For an existing
+The repository includes core migrations through 0008. For an existing
 installation, back up the database and compare `python manage.py showmigrations core`
 and `python manage.py migrate --plan` inside the web container with the deployed
 migration files. If the names and schema match, apply pending migrations normally.
@@ -83,8 +83,36 @@ was open before this update.
 
 An inconsistent record shows **Archive unavailable** and cannot be exported.
 Restore the affected record from a known good backup. The checksums detect
-inconsistencies but do not authenticate database edits. Existing foreign-key
-deletion rules still apply. Keep independent backups.
+inconsistencies but do not authenticate database edits. Keep independent backups.
+
+### Retention and deletion
+
+Apply migrations 0006–0008 before serving deletion requests. Migration 0006 adds
+the storage cleanup queue. The next two change Django's deletion rules without
+rewriting saved records. Restart all application processes with the updated code.
+
+The app blocks deletion of a file or PCR product referenced by any saved
+construct, including legacy records. A PCR product also protects its parent
+file. A saved primer pair protects both primers. This applies across owners.
+Remove dependencies explicitly before deleting a source. The UI explains
+blocked deletions without listing other users' records. Primer and primer
+pair deletion requires the owner's POST with a CSRF token.
+
+Verified archives keep their own sharing permissions. Removing source access
+does not revoke access to an already shared archive. Remove access to the
+construct separately. Copies already exported remain independent.
+
+When an owner deletes a sequence file, the app records the storage path in
+the same transaction and removes the bytes after commit. If storage is down,
+the pending entry survives. After restoring storage, retry with
+
+```bash
+docker compose exec -T web python manage.py retry_file_deletions
+```
+
+The command skips paths still referenced by a file record. It exits with
+an error if storage cleanup fails again. Retries are manual. Keep the same
+media storage configuration until the queue is empty.
 
 The interactive view limits each source to 100,000 bases and displays up to
 12 overlays and 500 markers per map. Excess markers hide the affected map
