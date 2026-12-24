@@ -1,7 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, IntegerField, Value, When
+from django.db.models import Case, Exists, IntegerField, OuterRef, ProtectedError, Q, Value, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -13,7 +13,7 @@ from ..access import (
     editable_sequence_files,
     editable_pcr_products,
 )
-from ..models import AnalysisJob, Primer, SequenceFeature, SequenceFile
+from ..models import AnalysisJob, CloningConstruct, PCRProduct, Primer, SequenceFeature, SequenceFile
 from ..forms import clean_optional_sequence_value, clean_sequence_value
 from ..services.async_jobs import create_analysis_job, get_owned_job_or_404, mark_job_running
 from ..services.creation import create_pcr_product, create_primer_and_optional_feature
@@ -183,13 +183,17 @@ def sequencefile_delete(request, sequencefile_id):
     next_url = request.POST.get("next", "")
     if next_url.startswith(redirect_url + "?"):
         redirect_url = next_url
-    with transaction.atomic():
-        sequence_file = get_object_or_404(
-            editable_sequence_files(request.user).select_for_update(),
-            id=sequencefile_id,
-        )
-        sequence_file_name = sequence_file.name
-        delete_sequence_file(sequence_file)
+    try:
+        with transaction.atomic():
+            sequence_file = get_object_or_404(
+                editable_sequence_files(request.user).select_for_update(),
+                id=sequencefile_id,
+            )
+            sequence_file_name = sequence_file.name
+            delete_sequence_file(sequence_file)
+    except ProtectedError:
+        messages.error(request, "Cannot delete this file while a saved construct or PCR product uses it.")
+        return redirect(redirect_url)
     messages.success(request, f"Deleted sequence file {sequence_file_name}.")
     return redirect(redirect_url)
 
@@ -247,7 +251,12 @@ def sequencefile_list(request):
     Supports optional filtering by search term and file type.
     """
 
-    qs = accessible_sequence_files(request.user)
+    qs = accessible_sequence_files(request.user).annotate(
+        in_use=Exists(PCRProduct.objects.filter(sequence_file_id=OuterRef("pk")))
+        | Exists(CloningConstruct.objects.filter(
+            Q(vector_sequence_file_id=OuterRef("pk")) | Q(insert_sequence_file_id=OuterRef("pk"))
+        )),
+    )
 
     q = request.GET.get("q")
     qs = apply_search(qs, q, ["name", "description"])
@@ -277,10 +286,18 @@ def sequencefile_list(request):
     )
 
 
+def _products_with_usage(user):
+    return accessible_pcr_products(user).annotate(
+        in_use=Exists(CloningConstruct.objects.filter(
+            Q(vector_pcr_product_id=OuterRef("pk")) | Q(insert_pcr_product_id=OuterRef("pk"))
+        )),
+    )
+
+
 @login_required
 def pcrproduct_list(request):
     qs = (
-        accessible_pcr_products(request.user)
+        _products_with_usage(request.user)
         .distinct()
         .select_related(
             "sequence_file",
@@ -332,7 +349,7 @@ def pcrproduct_list(request):
 @login_required
 def pcrproduct_detail(request, pcrproduct_id):
     product = get_object_or_404(
-        accessible_pcr_products(request.user)
+        _products_with_usage(request.user)
         .distinct()
         .select_related(
             "sequence_file",
@@ -358,9 +375,16 @@ def pcrproduct_delete(request, pcrproduct_id):
     if request.method != "POST":
         return HttpResponse("POST only", status=405)
 
-    product = get_object_or_404(editable_pcr_products(request.user), id=pcrproduct_id)
-    product_name = product.name
-    product.delete()
+    try:
+        with transaction.atomic():
+            product = get_object_or_404(
+                editable_pcr_products(request.user).select_for_update(), id=pcrproduct_id
+            )
+            product_name = product.name
+            product.delete()
+    except ProtectedError:
+        messages.error(request, "Cannot delete this PCR product while a saved construct uses it.")
+        return redirect("pcrproduct_list")
     messages.success(request, f"Deleted PCR product {product_name}.")
     return redirect("pcrproduct_list")
 

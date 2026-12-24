@@ -273,6 +273,37 @@ class ArchiveIntegrityTests(TestCase):
         self.assertEqual(Path(saved.file.path).read_bytes(), self.content.encode())
         self.assertTrue(saved.users.filter(pk=self.user.pk).exists())
 
+    def test_archive_access_follows_construct_sharing_after_source_revocation(self):
+        reader = User.objects.create_user(username="archive_reader")
+        source = SequenceFile.objects.create(
+            name="Source", uploaded_by=self.user, file_type="genbank",
+            file=SimpleUploadedFile("source.gb", self.content.encode()),
+        )
+        source.users.add(reader)
+        self.saved.vector_source_type = "sequence_file"
+        self.saved.vector_sequence_file = source
+        self.saved.vector_template_name = ""
+        self.snapshot["review"]["sources"][0]["choice"] = f"sequence_file:{source.pk}"
+        self.saved.save()
+        self.saved.users.add(reader)
+        self.client.force_login(reader)
+        source.users.remove(reader)
+
+        linear = reverse("cloning_construct_linear_view", args=[self.saved.pk])
+        payload = {"name": "Export", "file_type": "genbank"}
+        self.assertContains(self.client.get(self.detail), "Source revisions")
+        self.assertEqual(self.client.get(linear).status_code, 200)
+        self.assertEqual(self.client.get(self.download).content.decode(), self.content)
+        self.assertEqual(self.client.post(self.save, payload).status_code, 302)
+
+        self.saved.users.remove(reader)
+        source.users.add(reader)
+        for url in (self.detail, linear, self.download):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(self.save, payload).status_code, 404)
+        self.assertEqual(SequenceFile.objects.filter(uploaded_by=reader).count(), 1)
+
     def test_list_renders_archive_and_legacy_status_without_loading_large_fields(self):
         legacy = CloningConstruct.objects.create(
             name="Legacy", creator=self.user, is_valid=True, assembled_sequence="AAAA",

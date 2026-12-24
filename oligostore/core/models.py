@@ -276,7 +276,7 @@ class PCRProduct(AccessControllModel):
     name = models.CharField(max_length=255)
     sequence_file = models.ForeignKey(
         SequenceFile,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="pcr_products",
     )
     record_id = models.CharField(max_length=255)
@@ -413,7 +413,7 @@ class CloningConstruct(AccessControllModel):
     vector_source_type = models.CharField(max_length=20, choices=SOURCE_CHOICES)
     vector_sequence_file = models.ForeignKey(
         SequenceFile,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="cloning_constructs_as_vector",
         null=True,
         blank=True,
@@ -421,7 +421,7 @@ class CloningConstruct(AccessControllModel):
     vector_template_name = models.CharField(max_length=255, blank=True, default="")
     vector_pcr_product = models.ForeignKey(
         "PCRProduct",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="cloning_constructs_as_vector",
         null=True,
         blank=True,
@@ -431,7 +431,7 @@ class CloningConstruct(AccessControllModel):
     insert_source_type = models.CharField(max_length=20, choices=SOURCE_CHOICES)
     insert_sequence_file = models.ForeignKey(
         SequenceFile,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="cloning_constructs_as_insert",
         null=True,
         blank=True,
@@ -439,7 +439,7 @@ class CloningConstruct(AccessControllModel):
     insert_template_name = models.CharField(max_length=255, blank=True, default="")
     insert_pcr_product = models.ForeignKey(
         "PCRProduct",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="cloning_constructs_as_insert",
         null=True,
         blank=True,

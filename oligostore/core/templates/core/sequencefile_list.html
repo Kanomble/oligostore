@@ -215,7 +215,9 @@
                           Analyze
                         </a>
 
-                      {% if sf.uploaded_by_id == request.user.id %}
+                      {% if sf.uploaded_by_id == request.user.id and sf.in_use %}
+                        <span class="text-sm">Deletion blocked by a saved construct or PCR product.</span>
+                      {% elif sf.uploaded_by_id == request.user.id %}
                         <form
                           method="POST"
                           action="{% url 'sequencefile_delete' sf.id %}"
