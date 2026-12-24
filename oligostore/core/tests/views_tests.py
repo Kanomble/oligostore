@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from io import StringIO
 import json
+import os
 from core.models import (
     AnalysisJob,
     CloningConstruct,
@@ -2489,9 +2490,15 @@ class CloningViewTests(TestCase):
         with patch("core.services.cloning_exports._resolve_construct_asset", side_effect=AssertionError):
             self.assertEqual(self.client.get(download_url).content, before.content)
             self.assertEqual(self.client.get(reverse("cloning_construct_linear_view", args=[construct.pk])).status_code, 200)
-        # A source change outside the stored result must invalidate even an otherwise valid request.
-        with open(insert_source.file.path, "ab") as handle:
-            handle.write(b"A")
+        # Replace the source without changing its path, length or timestamp.
+        path = Path(insert_source.file.path)
+        stat = path.stat()
+        original = path.read_bytes()
+        path.write_bytes(original[:-1] + b"A")
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertEqual(path.stat().st_mtime_ns, stat.st_mtime_ns)
+        self.assertEqual(path.stat().st_size, stat.st_size)
+        self.assertNotEqual(path.read_bytes(), original)
         rejected = self.client.post(url, reviewed)
         self.assertContains(rejected, "Run preview again")
         self.assertEqual(CloningConstruct.objects.count(), 1)

@@ -1,4 +1,4 @@
-from typing import Iterable
+from typing import IO, Iterable
 
 from Bio import SeqIO
 
@@ -18,7 +18,7 @@ def resolve_sequence_format(file_type: str) -> str:
     return sequence_format
 
 
-def load_sequences(file_path: str, file_type: str) -> Iterable:
+def load_sequences(file_path: str | IO, file_type: str) -> Iterable:
     """
     Returns an iterator of SeqRecord objects.
     """

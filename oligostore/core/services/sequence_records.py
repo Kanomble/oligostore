@@ -1,12 +1,13 @@
 import json
-import os
 import re
 from functools import lru_cache
+from io import BytesIO, TextIOWrapper
 
 from Bio.Restriction import CommOnly
 from Bio.Seq import Seq
 
 from ..models import SequenceFeature
+from .sequence_loader import resolve_sequence_format
 
 
 IUPAC_DNA_BASES = {
@@ -30,15 +31,32 @@ IUPAC_DNA_BASES = {
 IUPAC_COMPLEMENTS = str.maketrans("ACGTURYSWKMBDHVN", "TGCAAYRSWMKVHDBN")
 
 
+# Bound the extra file bytes retained by the cache to 8 MiB per process.
+_MAX_CACHED_BYTES = 1024 * 1024
+
+
+def _parse_records(stream, file_type, loader):
+    if resolve_sequence_format(file_type) == "snapgene":
+        return tuple(loader(stream, file_type))
+    with TextIOWrapper(stream) as text:
+        return tuple(loader(text, file_type))
+
+
 @lru_cache(maxsize=8)
-def _load_sequences_cached(file_path, file_type, mtime, loader):
-    return tuple(loader(file_path, file_type))
+def _load_sequences_cached(file_path, file_type, content, loader):
+    # Parse the same bytes used for comparison, even if the path is replaced.
+    with BytesIO(content) as stream:
+        return _parse_records(stream, file_type, loader)
 
 
 def get_sequence_records(sequence_file, loader):
     file_path = sequence_file.file.path
-    file_mtime = os.path.getmtime(file_path)
-    return _load_sequences_cached(file_path, sequence_file.file_type, file_mtime, loader)
+    with open(file_path, "rb") as stream:
+        content = stream.read(_MAX_CACHED_BYTES + 1)
+        if len(content) > _MAX_CACHED_BYTES:
+            stream.seek(0)
+            return _parse_records(stream, sequence_file.file_type, loader)
+    return _load_sequences_cached(file_path, sequence_file.file_type, content, loader)
 
 
 def extract_record_features(record):
