@@ -1,0 +1,5 @@
+<small>Project activity</small>
+{% for item in events %}
+<div><a href="{{ item.url }}">{{ item.event.changes.label }}</a><p>{{ item.event.action }} by {{ item.event.actor|default:"Former user" }} · {{ item.event.created_at|date:"j M H:i" }}</p>
+{% if not project %}<a href="{% url 'project_dashboard' item.event.project.pk %}">{{ item.event.project.name }}</a>{% endif %}</div>
+{% empty %}<p>No accessible membership changes recorded.</p>{% endfor %}

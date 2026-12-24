@@ -5,6 +5,7 @@
 {% block content %}
 <a href="{% url 'sequencefile_list' %}" class="link">Sequence files</a>
 <h1 class="text-3xl font-bold mt-4">Import report</h1>
+<a class="os-btn" href="{% url 'workspace_file' source.pk %}?record={{ request.GET.record|default:1 }}">Open record</a>
 <p class="mt-2 mb-6">{{ source.name }} · {{ source.get_file_type_display }}</p>
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>

@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}
+{% block title %}Workspace · Oligostore{% endblock %}
+{% block content %}
+<div class="os">
+  <header class="os-heading"><div><small>Library / Overview</small><h1>Workspace</h1></div>
+    <a class="os-btn" href="{% url 'project_create' %}">+ New project</a>
+  </header>
+  <div class="os-grid">
+    <section class="os-panel">
+      <header><h2>Latest records</h2><span>By collection</span></header>
+      {% for group in groups %}
+      <div class="os-group">
+        <a href="{% url group.spec.listing %}">{{ group.spec.title }} <b>{{ group.count }}</b><span>View all →</span></a>
+        {% include "core/workspace/rows.html" with rows=group.rows %}
+      </div>
+      {% endfor %}
+    </section>
+    <aside class="os-inspector">
+      <small>Quick access</small>
+      <h2>Record tools</h2>
+      <a href="{% url 'sequencefile_upload' %}">Import sequence file</a>
+      <a href="{% url 'primer_import_excel' %}">Import primers</a>
+      <a href="{% url 'primer_create' %}">Add primer</a>
+      <a href="{% url 'primerpair_create' %}">Create primer pair</a>
+      <a href="{% url 'cloning_asset_list' %}">Browse cloning assets</a>
+      <a href="{% url 'cloning_construct_create' %}">Open construct workflow</a>
+      <a href="{% url 'workspace_history' %}">Review archived records</a>
+      <hr><small>Navigation</small><p>Press <kbd>/</kbd> to search across your accessible records.</p>
+    </aside>
+  </div>
+</div>
+{% endblock %}

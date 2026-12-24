@@ -4,6 +4,37 @@ from django.test import TransactionTestCase
 
 
 class ArchiveUpgradeTests(TransactionTestCase):
+    def test_workspace_upgrade_retains_old_features_projects_and_archives(self):
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        old = executor.migrate([("core", "0010_construct_archive_version")]).apps
+        owner = old.get_model("auth", "User").objects.create(username="upgrade-owner")
+        project = old.get_model("core", "Project").objects.create(name="Project", creator=owner)
+        source = old.get_model("core", "SequenceFile").objects.create(
+            name="Upload", file="sequence_files/history.fa", uploaded_by=owner, file_type="fasta",
+        )
+        project.sequence_files.add(source)
+        primer = old.get_model("core", "Primer").objects.create(creator=owner, primer_name="Stored")
+        annotation = old.get_model("core", "SequenceFeature").objects.create(
+            created_by=owner, sequence_file=source, record_id="one", label="Existing",
+            start=1, end=2, strand=-1, primer=primer,
+        )
+        saved = old.get_model("core", "CloningConstruct").objects.create(
+            creator=owner, name="Existing", archive_version=2, detail_display_snapshot={"preserve": "as-is"},
+        )
+        current = MigrationExecutor(connection).migrate([("core", "0011_workspace")]).apps
+        upgraded = current.get_model("core", "Project").objects.get(pk=project.pk)
+        self.assertEqual(upgraded.sequence_files.get().pk, source.pk)
+        self.assertFalse(upgraded.constructs.exists())
+        self.assertFalse(upgraded.primers.exists())
+        row = current.get_model("core", "SequenceFeature").objects.get(pk=annotation.pk)
+        self.assertEqual((row.primer_id, row.strand, row.label, row.source_revision),
+                         (primer.pk, -1, "Existing", ""))
+        row = current.get_model("core", "CloningConstruct").objects.get(pk=saved.pk)
+        self.assertEqual(row.detail_display_snapshot, saved.detail_display_snapshot)
+        self.assertFalse(current.get_model("core", "WorkspaceEvent").objects.exists())
+
     def test_upgrade_preserves_snapshots_and_only_copies_declared_versions(self):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()

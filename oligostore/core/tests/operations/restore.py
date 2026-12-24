@@ -19,6 +19,7 @@ from django.urls import reverse
 
 from core.models import CloningConstruct, PendingFileDeletion, SequenceFile
 from core.services.construct_archive import snapshot_checksum
+from core.services.workspace_catalog import refresh_catalog
 from core.tests.test_assembly import ArchiveFixtureMixin
 
 
@@ -58,6 +59,7 @@ class BackupRestoreTests(ArchiveFixtureMixin, TransactionTestCase):
             file=SimpleUploadedFile("source.gb", self.content.encode()),
         )
         source.users.add(shared)
+        catalog, _ = refresh_catalog(source.pk)
         self.saved.users.add(shared)
         self.saved.vector_source_type = "sequence_file"
         self.saved.vector_sequence_file = source
@@ -96,6 +98,11 @@ class BackupRestoreTests(ArchiveFixtureMixin, TransactionTestCase):
                 cursor.execute("SELECT current_database()")
                 self.assertEqual(cursor.fetchone()[0], target)
             call_command("migrate", check_unapplied=True, interactive=False, verbosity=0)
+            # Restored media has a new file identity. Refresh once, then reuse it.
+            rebuilt, changed = refresh_catalog(source.pk)
+            self.assertTrue(changed)
+            self.assertEqual(rebuilt.checksum, catalog.checksum)
+            self.assertEqual(refresh_catalog(source.pk), (rebuilt, False))
             result = StringIO()
             call_command("check_archives", stdout=result)
             self.assertIn("Verified 1 · Historical without archive 1 · Damaged 0", result.getvalue())

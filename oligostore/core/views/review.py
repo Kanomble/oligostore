@@ -9,8 +9,9 @@ from django.views.decorators.http import require_POST, require_safe
 
 from ..access import accessible_cloning_constructs, accessible_sequence_files
 from ..services.construct_archive import ArchiveError
-from ..services.file_review import ImportUnavailable, import_summary, read_import, review_annotations
-from ..services.revision_comparison import revision_fields
+from ..services.file_review import ImportUnavailable, import_summary, review_annotations
+from ..services.revision_comparison import compare_archives
+from ..services.workspace_annotations import select_record
 from .utils import paginate_queryset
 
 
@@ -47,23 +48,24 @@ def sequencefile_review(request, sequencefile_id):
     source = get_object_or_404(accessible_sequence_files(request.user), pk=sequencefile_id)
     context = {"source": source}
     try:
-        records, warning_count = read_import(source)
+        selected = select_record(source, request.GET.get("record", 1), report=True)
+        records, warning_count = selected.records, selected.warnings
     except ImportUnavailable as exc:
         context["error"] = str(exc)
         return render(request, "core/sequencefile_review.html", context, status=422)
-    report = import_summary(source, records, warning_count)
-    try:
-        number = int(request.GET.get("record", 1))
     except ValueError:
-        number = 0
+        return HttpResponseBadRequest("Invalid record number.")
+    report = import_summary(source, records, warning_count)
+    number = selected.number
     form = ReviewFilter(request.GET)
-    if not 1 <= number <= len(records) or not form.is_valid():
+    if not form.is_valid():
         return HttpResponseBadRequest("Invalid record number or annotation filter.")
-    record = records[number - 1]
-    ambiguous = report["identifiers"][str(record.id)] > 1
+    record = selected.record
+    ambiguous = selected.ambiguous
     filters = form.cleaned_data
     rows = review_annotations(
         source, record, ambiguous=ambiguous, origin=filters["origin"], query=filters["q"],
+        revision=selected.revision,
     )
     page, query_string = paginate_queryset(request, rows)
     saved = request.session.get("review_filters", {}).get(str(source.pk))
@@ -86,18 +88,15 @@ def compare_constructs(request, construct_id, other_id=None):
     template = "core/compare_constructs.html"
     context = {"left": left, "right": right}
     try:
-        before = revision_fields(left)
-        after = revision_fields(right) if right else None
+        comparison = compare_archives(left, right)
     except ArchiveError:
         context["error"] = "Archive unavailable. A saved record failed its integrity check."
         return render(request, template, context, status=409)
-    if before is None or (right and after is None):
+    if comparison is None:
         context["error"] = "Comparison requires two archived records. A historical record has no archive."
         return render(request, template, context, status=409)
     if right:
-        context["changes"] = [
-            (label, value, after[label]) for label, value in before.items() if value != after[label]
-        ]
+        context.update(comparison)
     else:
         candidates = candidates.filter(archive_version__in=[1, 2]).only("name", "created_at")
         query = request.GET.get("q", "").strip()

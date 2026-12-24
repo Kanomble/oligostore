@@ -10,6 +10,28 @@
 - Run sequence and primer-binding analysis workflows
 - Export selected primers and primer pairs
 
+## Laboratory workspace
+
+After signing in, use the left navigation or press `/` to search. **Sequence
+files → Open record** opens the integrated viewer. Pick a record, select
+a map feature or a table row, and switch to **Sequence** to inspect the
+same coordinates. **+ Annotation** saves an owner-authored local note.
+Existing linear and circular analysis pages remain available.
+
+Search uses a persistent PostgreSQL index for imported identifiers and
+annotations. Access checks and local notes stay live. For files with more than 200 records, enter
+a record number or exact identifier. Dense annotations load in pages.
+The [performance notes](docs/WORKSPACE.md#large-files-and-search) explain
+the temporary storage limits and how the viewer checks freshness.
+
+Open a project and use **Add records** to link existing items. Removing
+a link keeps the record. Project access never grants access to the linked
+items. **History** lists verified archives, legacy records, import reports
+and recent changes. Open a record to explore its current relationships.
+
+See the [workspace guide and technical report](docs/WORKSPACE.md) for
+coordinates, permissions, upgrade details, test coverage and limitations.
+
 ## Quick Start (Development)
 
 ### 1. Create `.env`
@@ -42,12 +64,28 @@ docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-The repository includes core migrations through 0010. For an existing
+The repository includes core migrations through 0012. For an existing
 installation, back up the database and compare `python manage.py showmigrations core`
 and `python manage.py migrate --plan` inside the web container with the deployed
 migration files. If the names and schema match, apply pending migrations normally.
 If the installation generated a different history, reconcile it against a copy
 of the database before upgrading. Do not reset the database or blindly fake migrations.
+
+Migration `0012_workspace_search` enables PostgreSQL `pg_trgm` and creates
+the search tables. If the migration role cannot install extensions, have
+the database administrator enable `pg_trgm` in the application database
+first. To prepare existing uploads after migration or a media restore, run
+
+```bash
+docker compose exec web python manage.py index_workspace
+```
+
+Search also indexes missing or changed files on demand. Compose sets
+`WORKSPACE_CACHE_URL` to a dedicated, temporary Redis service for the
+viewer. Recreate existing application containers with the updated Compose
+configuration to pick up that setting. Outside Compose, leave the variable
+empty for worker-local caching or point it at a trusted, private Redis
+instance separate from the task broker. See the [limits and checks](docs/WORKSPACE.md#large-files-and-search).
 
 ### 4. Open the app
 
@@ -226,8 +264,8 @@ after changing the pinned direct dependencies.
 ### Backup and restore rehearsal and browser tests
 
 Run the dedicated operations suite from the repository root with Docker
-Compose. The first build installs PostgreSQL 15 tools, Chromium, ChromeDriver
-and Selenium, and compiles the browser styles from the lockfile.
+Compose. The first build installs PostgreSQL 15 tools, Chromium, ChromeDriver,
+WebKitGTK, Xvfb and Selenium, and compiles the browser styles from the lockfile.
 
 ```bash
 docker compose -f docker-compose.operations.yml up --build --abort-on-container-exit --exit-code-from checks --attach checks
@@ -237,22 +275,24 @@ docker compose -f docker-compose.operations.yml down
 The first command returns the test exit code. Run the second for cleanup
 even after a failure. The separate `oligostore-operations` project has an
 internal network, no published ports and no development data mounts. Its
-PostgreSQL data lives in memory. All fixtures, uploads and backups are
-temporary. Normal Django discovery excludes these integration modules.
+PostgreSQL and Redis data live in memory. All fixtures, uploads and backups
+are temporary. A second Python process verifies a shared viewer read with
+parsing disabled. Normal Django discovery excludes these integration modules.
 
 The rehearsal takes a custom-format PostgreSQL dump and a ZIP of synthetic
 media while writers are idle. It changes the synthetic originals, then
 restores the pair into a fresh database and directory. It compares all
 media paths and SHA-256 hashes, runs migration and archive checks, and
 verifies shared and denied reads, export bytes, historical data, pending
-cleanup, submission IDs and the next generated user ID. The test only
+cleanup, search index refresh, submission IDs and the next generated user ID. The test only
 unpacks the ZIP it just created. It does not create an operational backup
 or verify a deployment's storage, roles or recovery time.
 
-The Chromium tests use Django's live test server, authenticated test
+The Chromium and WebKitGTK tests use Django's live test server, authenticated test
 sessions, real form submissions and the application's JavaScript. They
 exercise stale previews, edits and reversions, recovery after HTTP 503,
-revoked permissions and keyboard navigation. Synthetic preview responses
+revoked permissions, keyboard navigation, synchronized record selection,
+annotation changes, project navigation and historical review. Synthetic preview responses
 keep the browser checks independent of domain calculations. Chromium runs
 with its sandbox disabled inside the isolated, non-root test container.
 Keep this stack isolated from external sites and private data.

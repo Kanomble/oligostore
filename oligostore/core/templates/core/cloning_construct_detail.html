@@ -35,6 +35,7 @@
         </div>
     </div>
 
+    <a class="os-btn" href="{% url 'workspace_record' 'construct' construct.pk %}">Provenance</a>
     {% include "core/partials/historical_export_notice.html" %}
     {% include "core/partials/review_revisions.html" with review=construct.detail_display_snapshot.review %}
     <div class="grid gap-4 md:grid-cols-4">

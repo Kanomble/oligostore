@@ -1,7 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, Exists, IntegerField, OuterRef, ProtectedError, Q, Value, When
+from django.db.models import Case, Exists, F, IntegerField, OuterRef, ProtectedError, Q, Value, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -97,7 +97,10 @@ def _validate_feature_attachment(sequence_file, attachment_data):
     except Exception:
         raise ValueError("Could not parse the selected sequence file.")
 
-    target_record = next((r for r in records if str(r.id) == record_id), None)
+    matches = [r for r in records if str(r.id) == record_id]
+    if len(matches) > 1:
+        raise ValueError("Duplicate record identifier. Cannot attach a feature.")
+    target_record = next(iter(matches), None)
     if not target_record:
         raise ValueError("record_id does not exist in this sequence file.")
     if feature_end > len(target_record.seq):
@@ -288,6 +291,9 @@ def sequencefile_list(request):
 
 def _products_with_usage(user):
     return accessible_pcr_products(user).annotate(
+        visible_source=Case(When(sequence_file__in=accessible_sequence_files(user), then=F("sequence_file__name"))),
+        visible_forward=Case(When(forward_primer__in=accessible_primers(user), then=F("forward_primer__primer_name"))),
+        visible_reverse=Case(When(reverse_primer__in=accessible_primers(user), then=F("reverse_primer__primer_name"))),
         in_use=Exists(CloningConstruct.objects.filter(
             Q(vector_pcr_product_id=OuterRef("pk")) | Q(insert_pcr_product_id=OuterRef("pk"))
         )),
@@ -315,11 +321,11 @@ def pcrproduct_list(request):
         [
             "name",
             "record_id",
-            "sequence_file__name",
+            "visible_source",
             "forward_primer_label",
             "reverse_primer_label",
-            "forward_primer__primer_name",
-            "reverse_primer__primer_name",
+            "visible_forward",
+            "visible_reverse",
         ],
     )
 
@@ -725,12 +731,15 @@ def sequencefile_linear_save_pcr_product(request, sequencefile_id):
     primer_queryset = accessible_primers(request.user)
     forward_primer = primer_queryset.filter(id=forward_primer_id).first() if forward_primer_id else None
     reverse_primer = primer_queryset.filter(id=reverse_primer_id).first() if reverse_primer_id else None
+    primer_features = SequenceFeature.objects.filter(
+        sequence_file=sequence_file, record_id=record_id, feature_type=SequenceFeature.TYPE_PRIMER_BIND,
+    )
     forward_feature = (
-        SequenceFeature.objects.filter(id=forward_feature_id, sequence_file=sequence_file).first()
+        primer_features.filter(id=forward_feature_id).first()
         if forward_feature_id else None
     )
     reverse_feature = (
-        SequenceFeature.objects.filter(id=reverse_feature_id, sequence_file=sequence_file).first()
+        primer_features.filter(id=reverse_feature_id).first()
         if reverse_feature_id else None
     )
 
@@ -792,6 +801,8 @@ def sequencefile_linear_delete_primer(request, sequencefile_id):
         SequenceFeature,
         id=feature_id,
         sequence_file=sequence_file,
+        feature_type=SequenceFeature.TYPE_PRIMER_BIND,
+        created_by=request.user,
     )
 
     primer = feature.primer

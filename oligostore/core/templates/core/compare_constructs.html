@@ -13,7 +13,7 @@
 <section class="card bg-base-100 border border-base-300 shadow-sm">
     <div class="card-body">
         <h2 class="card-title">{{ changes|length }} changed field{{ changes|length|pluralize }}</h2>
-        <p>Only differing metadata and content checksums are shown. The records may have separate histories.</p>
+        <p>The records may have separate histories. Differences come from their stored archives.</p>
         <div class="overflow-x-auto">
             <table class="table" aria-label="Saved record differences">
                 <thead><tr>
@@ -32,6 +32,15 @@
                 {% endfor %}
                 </tbody>
             </table>
+        </div>
+        <h2 class="card-title">Archived annotation differences</h2>
+        <p>Locations use the parser’s zero-based, end-exclusive notation. A changed annotation appears on both sides.</p>
+        <div class="overflow-x-auto">
+          <table class="table"><thead><tr><th>Archive</th><th>Type</th><th>Location</th><th>Qualifiers</th><th>Copies</th></tr></thead>
+            <tbody>{% for side, kind, location, tags, count in annotation_changes %}
+              <tr><td>{{ side }}</td><td>{{ kind }}</td><td>{{ location }}</td><td class="break-all">{{ tags }}</td><td>{{ count }}</td></tr>
+            {% empty %}<tr><td colspan="5">No differences in the stored annotations.</td></tr>{% endfor %}</tbody>
+          </table>
         </div>
     </div>
 </section>

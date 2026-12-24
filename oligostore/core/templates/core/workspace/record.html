@@ -1,0 +1,40 @@
+{% extends "core/base.html" %}
+{% block title %}{{ item.label }} · Oligostore{% endblock %}
+{% block content %}
+<div class="os">
+<header class="os-heading"><div><small>Library / {{ item.title }}</small><h1>{{ item.label }}</h1></div></header>
+<div class="os-grid">
+<div>
+<section class="os-panel">
+<header><h2>Record information</h2><span>#{{ obj.pk }}</span></header>
+<div class="os-pad">
+{% if status %}<p>{{ status }}</p>{% endif %}
+{% if status == "Verified archive" %}{% include "core/partials/review_revisions.html" with review=obj.detail_display_snapshot.review %}{% endif %}
+<p>{{ obj.description|default:"No description recorded." }}</p>
+{% if obj.length %}<p>{{ obj.length }} bp</p>{% endif %}
+{% if obj.record_id %}<p>Source identifier · {{ obj.record_id }}</p>{% endif %}
+{% if item.kind == 'primer' %}<pre>{{ obj.sequence }}</pre>{% endif %}
+{% if item.kind == 'construct' and status == 'Verified archive' %}
+<p>{{ obj.assembled_length }} bp · {% if obj.is_circular %}Circular{% else %}Linear{% endif %}</p>
+{% endif %}
+</div>
+</section>
+<div class="mt-4">{% include "core/workspace/graph.html" %}</div>
+</div>
+<aside class="os-inspector"><small>Inspector</small><h2>{{ item.owner }}</h2><p>{{ item.date|date:"j M Y H:i" }}</p>
+{% if item.kind == 'construct' %}
+{% if status == 'Verified archive' %}
+<a href="{% url 'choose_comparison' obj.pk %}">Compare revisions</a>
+<a href="{% url 'cloning_construct_download_genbank' obj.pk %}">Download archived GenBank</a>
+{% endif %}
+{% if obj.sources_unavailable %}<p>Source access required</p>
+{% elif status != "Archive unavailable" %}<a href="{% url 'cloning_construct_detail' obj.pk %}">Open construct</a>{% endif %}
+{% elif item.kind == 'file' %}<a href="{{ item.url }}">View sequence</a><a href="{% url 'sequencefile_review' obj.pk %}">Import report</a>
+{% elif item.kind == 'project' %}<a href="{{ item.url }}">Project inventory</a>
+{% elif item.kind == 'product' %}<a href="{% url 'pcrproduct_detail' obj.pk %}">Open product</a>
+{% elif item.kind == 'primer' %}<a href="{% url 'primer_list' %}?q={{ item.label|urlencode }}">Manage primer</a>
+{% elif item.kind == 'pair' %}<a href="{% url 'primerpair_list' %}?q={{ item.label|urlencode }}">Manage pair</a>
+{% endif %}
+</aside>
+</div></div>
+{% endblock %}

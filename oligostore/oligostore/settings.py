@@ -23,6 +23,7 @@ def _as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+WORKSPACE_CACHE_URL = os.environ.get("WORKSPACE_CACHE_URL", "")
 DEBUG = _as_bool(os.environ.get("DJANGO_DEBUG"), default=False)
 
 if not SECRET_KEY:

@@ -1,4 +1,10 @@
 services:
+  workspace-cache:
+    image: redis:7-alpine
+    restart: always
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs: ["/data"]
+
   web:
     build: ./oligostore
     container_name: oligostore_web
@@ -13,9 +19,12 @@ services:
       - ./oligostore/staticfiles:/app/staticfiles
     env_file:
       - .env.production
+    environment:
+      WORKSPACE_CACHE_URL: redis://workspace-cache:6379/0
     depends_on:
       - db
       - redis
+      - workspace-cache
 
   db:
     image: postgres:15
@@ -42,9 +51,12 @@ services:
       - ./media:/app/media
     env_file:
       - .env
+    environment:
+      WORKSPACE_CACHE_URL: redis://workspace-cache:6379/0
     depends_on:
       - db
       - redis
+      - workspace-cache
 
   nginx:
     image: nginx:latest

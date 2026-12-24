@@ -1,0 +1,4 @@
+{% for item in rows %}
+<a class="os-row" href="{{ item.url }}"><strong>{{ item.label }}</strong>
+<span>{{ item.owner }}</span><time>{{ item.date|date:"j M Y" }}</time></a>
+{% empty %}<p class="os-empty">No records in this collection.</p>{% endfor %}

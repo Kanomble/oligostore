@@ -1,0 +1,19 @@
+<section class="os-panel">
+<header><h2>Provenance</h2><span>Current links · one step</span></header>
+<div class="os-pad">
+  <p>These links reflect stored relationships today. Open a node to explore its records.</p>
+  <div class="os-graph" aria-label="Related records">
+    <strong>{{ item.label }}</strong>
+    <ul>
+    {% for group in neighbors %}
+      <li><small>{{ group.title }}</small>
+        {% for node in group.nodes %}
+          <a href="{% url 'workspace_record' node.kind node.id %}">{{ node.label }} <span>↗</span></a>
+        {% endfor %}
+        {% if group.truncated %}<p>Showing the first 50 accessible links.</p>{% endif %}
+      </li>
+    {% empty %}<li>No accessible relationships recorded.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+</section>

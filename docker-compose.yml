@@ -5,11 +5,19 @@ x-app-service: &app-service
     - ./media:/app/media
   env_file:
     - .env
+  environment:
+    WORKSPACE_CACHE_URL: redis://workspace-cache:6379/0
   depends_on:
     - db
     - redis
+    - workspace-cache
 
 services:
+  workspace-cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs: ["/data"]
+
   web:
     <<: *app-service
     container_name: oligostore_web

@@ -1,307 +1,70 @@
 {% extends "core/base.html" %}
-{% load static %}
-{% block title %}Project Details{% endblock %}
-
+{% block title %}{{ project.name }} · Oligostore{% endblock %}
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-8">
-    <section class="card bg-base-100 shadow-xl border border-base-300">
-        <div class="card-body gap-6">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div class="space-y-3">
-                    <div class="badge badge-outline">Project Details</div>
-                    <h1 class="text-4xl font-bold">{{ project.name }}</h1>
-                    <p class="max-w-3xl opacity-70">{{ project.description|default:"No description provided." }}</p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <a href="{% url 'project_primer_list' project.id %}" class="btn btn-outline">View project primers</a>
-                    <a href="{% url 'sequencefile_list' %}" class="btn btn-outline">Browse sequence files</a>
-                    <a href="{% url 'pcrproduct_list' %}" class="btn btn-outline">Browse PCR products</a>
-                    {% if attached_sequence_files %}
-                        <a href="{% url 'project_download_sequence_files' project.id %}" class="btn btn-primary">Download project files</a>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="rounded-2xl border border-base-300 bg-base-200/40 p-4">
-                    <div class="text-sm opacity-70">Owner</div>
-                    <div class="mt-1 text-lg font-semibold">{{ project.creator.username }}</div>
-                </div>
-                <div class="rounded-2xl border border-base-300 bg-base-200/40 p-4">
-                    <div class="text-sm opacity-70">Created</div>
-                    <div class="mt-1 text-lg font-semibold">{{ project.created_at|date:"Y-m-d" }}</div>
-                </div>
-                <div class="rounded-2xl border border-base-300 bg-base-200/40 p-4">
-                    <div class="text-sm opacity-70">Primer pairs</div>
-                    <div class="mt-1 text-lg font-semibold">{{ attached_pairs|length }}</div>
-                </div>
-                <div class="rounded-2xl border border-base-300 bg-base-200/40 p-4">
-                    <div class="text-sm opacity-70">Sequence files / PCR products</div>
-                    <div class="mt-1 text-lg font-semibold">{{ attached_sequence_files|length }} / {{ attached_pcr_products|length }}</div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="grid gap-8 xl:grid-cols-2">
-        <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-2xl font-bold">Primer Pairs</h2>
-                <button class="btn btn-primary btn-sm" type="button" data-toggle-target="add-primerpairs">Add primer pairs</button>
-            </div>
-
-            <div class="card bg-base-100 shadow-md border border-base-300">
-                <div class="card-body p-0">
-                    {% if attached_pairs %}
-                        <div class="overflow-x-auto">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Forward</th>
-                                        <th>Reverse</th>
-                                        <th class="text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for pair in attached_pairs %}
-                                        <tr class="hover cursor-pointer" data-row-link="{% url 'project_remove_primerpair' project.id pair.id %}" data-confirm="Remove this primer pair from the project?">
-                                            <td class="font-semibold">{{ pair.name }}</td>
-                                            <td>{{ pair.forward_primer.primer_name }}</td>
-                                            <td>{{ pair.reverse_primer.primer_name }}</td>
-                                            <td class="text-right"><span class="badge badge-error badge-outline">Remove</span></td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                        <div class="p-6 opacity-70">No primer pairs are part of this project yet.</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div id="add-primerpairs" class="hidden">
-                <div class="card bg-base-100 shadow-md border border-base-300">
-                    <div class="card-body">
-                        <div class="flex items-center justify-between gap-3">
-                            <h3 class="text-xl font-semibold">Available Primer Pairs</h3>
-                            <span class="text-sm opacity-70">Click a row to add.</span>
-                        </div>
-                        {% if available_pairs %}
-                            <div class="overflow-x-auto">
-                                <table class="table">
-                                    <thead>
-                                        <tr>
-                                            <th>Name</th>
-                                            <th>Forward</th>
-                                            <th>Reverse</th>
-                                            <th class="text-right">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for pair in available_pairs %}
-                                            <tr class="hover cursor-pointer" data-row-link="{% url 'project_add_primerpair' project.id pair.id %}">
-                                                <td class="font-semibold">{{ pair.name }}</td>
-                                                <td>{{ pair.forward_primer.primer_name }}</td>
-                                                <td>{{ pair.reverse_primer.primer_name }}</td>
-                                                <td class="text-right"><span class="badge badge-primary badge-outline">Add</span></td>
-                                            </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        {% else %}
-                            <p class="opacity-70">All accessible primer pairs are already attached.</p>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-2xl font-bold">Sequence Files</h2>
-                <button class="btn btn-primary btn-sm" type="button" data-toggle-target="add-sequencefiles">Add sequence files</button>
-            </div>
-
-            <div class="card bg-base-100 shadow-md border border-base-300">
-                <div class="card-body p-0">
-                    {% if attached_sequence_files %}
-                        <div class="overflow-x-auto">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Type</th>
-                                        <th>Viewer</th>
-                                        <th class="text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for sequence_file in attached_sequence_files %}
-                                        <tr>
-                                            <td class="font-semibold">{{ sequence_file.name }}</td>
-                                            <td>{{ sequence_file.get_file_type_display }}</td>
-                                            <td>
-                                                <div class="flex flex-wrap gap-2">
-                                                    <a href="{% url 'sequencefile_linear_view' sequence_file.id %}" class="btn btn-ghost btn-xs">Open linear viewer</a>
-                                                    <a href="{% url 'sequencefile_circular_view' sequence_file.id %}" class="btn btn-ghost btn-xs">Open circular viewer</a>
-                                                </div>
-                                            </td>
-                                            <td class="text-right">
-                                                <a href="{% url 'project_remove_sequencefile' project.id sequence_file.id %}" class="btn btn-error btn-outline btn-xs">Remove</a>
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td colspan="4" class="bg-base-200/40 text-sm">
-                                                {% if sequence_file.description %}
-                                                    {{ sequence_file.description }}
-                                                {% else %}
-                                                    <span class="opacity-60">No description</span>
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                        <div class="p-6 opacity-70">No sequence files are part of this project yet.</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div id="add-sequencefiles" class="hidden">
-                <div class="card bg-base-100 shadow-md border border-base-300">
-                    <div class="card-body">
-                        <div class="flex items-center justify-between gap-3">
-                            <h3 class="text-xl font-semibold">Available Sequence Files</h3>
-                            <span class="text-sm opacity-70">Click a row to add.</span>
-                        </div>
-                        {% if available_sequence_files %}
-                            <div class="overflow-x-auto">
-                                <table class="table">
-                                    <thead>
-                                        <tr>
-                                            <th>Name</th>
-                                            <th>Type</th>
-                                            <th>Description</th>
-                                            <th class="text-right">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for sequence_file in available_sequence_files %}
-                                            <tr class="hover cursor-pointer" data-row-link="{% url 'project_add_sequencefile' project.id sequence_file.id %}">
-                                                <td class="font-semibold">{{ sequence_file.name }}</td>
-                                                <td>{{ sequence_file.get_file_type_display }}</td>
-                                                <td>{{ sequence_file.description|default:"No description" }}</td>
-                                                <td class="text-right"><span class="badge badge-primary badge-outline">Add</span></td>
-                                            </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        {% else %}
-                            <p class="opacity-70">All accessible sequence files are already attached.</p>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-2xl font-bold">PCR Products</h2>
-            <button class="btn btn-primary btn-sm" type="button" data-toggle-target="add-pcrproducts">Add PCR products</button>
-        </div>
-
-        <div class="card bg-base-100 shadow-md border border-base-300">
-            <div class="card-body p-0">
-                {% if attached_pcr_products %}
-                    <div class="overflow-x-auto">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Name</th>
-                                    <th>Sequence File</th>
-                                    <th>Amplicon</th>
-                                    <th>Viewer</th>
-                                    <th class="text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for product in attached_pcr_products %}
-                                    <tr>
-                                        <td>
-                                            <div class="font-semibold">{{ product.name }}</div>
-                                            <div class="text-xs opacity-70">{{ product.length }} bp</div>
-                                        </td>
-                                        <td>{{ product.sequence_file.name }}</td>
-                                        <td class="font-mono">{{ product.record_id }}:{{ product.start }}-{{ product.end }}</td>
-                                        <td>
-                                            <a href="{% url 'sequencefile_linear_view' product.sequence_file_id %}?pcr_product={{ product.id }}" class="btn btn-ghost btn-xs">Open product</a>
-                                        </td>
-                                        <td class="text-right">
-                                            <a href="{% url 'project_remove_pcr_product' project.id product.id %}" class="btn btn-error btn-outline btn-xs">Remove</a>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% else %}
-                    <div class="p-6 opacity-70">No PCR products are part of this project yet.</div>
-                {% endif %}
-            </div>
-        </div>
-
-        <div id="add-pcrproducts" class="hidden">
-            <div class="card bg-base-100 shadow-md border border-base-300">
-                <div class="card-body">
-                    <div class="flex items-center justify-between gap-3">
-                        <h3 class="text-xl font-semibold">Available PCR Products</h3>
-                        <span class="text-sm opacity-70">Click a row to add.</span>
-                    </div>
-                    {% if available_pcr_products %}
-                        <div class="overflow-x-auto">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Sequence File</th>
-                                        <th>Amplicon</th>
-                                        <th>Primers</th>
-                                        <th class="text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for product in available_pcr_products %}
-                                        <tr class="hover cursor-pointer" data-row-link="{% url 'project_add_pcr_product' project.id product.id %}">
-                                            <td>
-                                                <div class="font-semibold">{{ product.name }}</div>
-                                                <div class="text-xs opacity-70">{{ product.length }} bp</div>
-                                            </td>
-                                            <td>{{ product.sequence_file.name }}</td>
-                                            <td class="font-mono">{{ product.record_id }}:{{ product.start }}-{{ product.end }}</td>
-                                            <td>{{ product.forward_primer_label|default:"-" }} / {{ product.reverse_primer_label|default:"-" }}</td>
-                                            <td class="text-right"><span class="badge badge-primary badge-outline">Add</span></td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                        <p class="opacity-70">All accessible PCR products are already attached.</p>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </section>
+<div class="os">
+<header class="os-heading">
+  <div><small><a href="{% url 'project_list' %}">Projects</a> / Collection</small>
+    <h1>{{ project.name }}</h1><p>{{ project.description|default:"" }}</p>
+  </div>
+  {% if adding %}<a class="os-btn" href="{% url 'project_dashboard' project.pk %}">Back to inventory</a>
+  {% else %}<a class="os-btn os-primary" id="add-records" href="?mode=add">+ Add records</a>{% endif %}
+</header>
+<div class="os-grid">
+<section class="os-panel">
+<header><h2>{% if adding %}Available records{% else %}Project inventory{% endif %}</h2><span>{{ page_obj.paginator.count }} results</span></header>
+<nav class="os-tabs" aria-label="Record type">
+  <a href="?mode={{ request.GET.mode|urlencode }}" {% if not request.GET.kind %}aria-current="true"{% endif %}>All</a>
+  {% for kind, count in counts.items %}
+  <a href="?kind={{ kind }}&amp;mode={{ request.GET.mode|urlencode }}&amp;q={{ request.GET.q|urlencode }}&amp;order={{ request.GET.order|urlencode }}" {% if request.GET.kind == kind %}aria-current="true"{% endif %}>{{ count.title }}{% if not adding %} · {{ count.total }}{% endif %}</a>
+  {% endfor %}
+</nav>
+<form class="os-tools" method="get">
+  <input type="hidden" name="kind" value="{{ request.GET.kind }}">
+  <input type="hidden" name="mode" value="{{ request.GET.mode }}">
+  <input type="search" name="q" value="{{ request.GET.q }}" aria-label="Search inventory" placeholder="Search inventory">
+  <select name="order" aria-label="Sort inventory">
+    <option value="name">Name A–Z</option>
+    <option value="name_desc" {% if request.GET.order == 'name_desc' %}selected{% endif %}>Name Z–A</option>
+    <option value="type" {% if request.GET.order == 'type' %}selected{% endif %}>Record type</option>
+    <option value="owner" {% if request.GET.order == 'owner' %}selected{% endif %}>Owner</option>
+    <option value="latest" {% if request.GET.order == 'latest' %}selected{% endif %}>Newest</option>
+  </select><button class="os-btn">Apply</button>
+</form>
+<div class="os-scroll">
+<table id="project-inventory"><thead><tr><th>Record</th><th>Collection</th><th>Owner</th><th>Membership</th></tr></thead>
+<tbody>
+{% for row in page_obj %}
+<tr>
+  <td><a href="{{ row.url }}">{{ row.label }}</a>
+  {% if row.kind == "file" %}
+    <div><a href="{% url 'sequencefile_linear_view' row.target %}">Linear</a> · <a href="{% url 'sequencefile_circular_view' row.target %}">Circular</a></div>
+  {% elif row.file %}
+    <div><a href="{% url 'sequencefile_linear_view' row.file %}?pcr_product={{ row.target }}">Source view</a></div>
+  {% elif row.kind == "construct" %}
+    <div><a href="{% url 'workspace_record' row.kind row.target %}">Review history</a></div>
+  {% endif %}</td>
+  <td>{{ row.title }}</td><td>{{ row.owner }}</td>
+  <td>{% if row.indirect %}Via pair{% else %}
+    <form method="post" action="{% url 'project_membership' project.pk row.kind row.target adding|yesno:'add,remove' %}?{{ request.GET.urlencode }}">
+      {% csrf_token %}<button class="os-btn {% if not adding %}os-danger{% endif %}">{% if adding %}Add{% else %}Remove{% endif %}</button>
+    </form>
+  {% endif %}</td>
+</tr>
+{% empty %}<tr><td colspan="4" class="os-empty">No accessible records match this view.</td></tr>{% endfor %}
+</tbody></table>
 </div>
-{% endblock %}
-
-{% block extra_scripts %}
-<script src="{% static 'js/project_dashboard.js' %}"></script>
+{% include "core/pagination.html" %}
+</section>
+<aside class="os-inspector">
+<small>Project owner</small><h2>{{ project.creator }}</h2>
+<p>{{ project.created_at|date:"j M Y" }} · {{ project.users.count }} member{{ project.users.count|pluralize }}</p>
+<p>Membership does not grant record access. Removing a link keeps the original record.</p>
+<a href="{% url 'project_primer_list' project.pk %}">Related primers</a>
+<a href="{% url 'project_download_sequence_files' project.pk %}">Download accessible files</a>
+<hr>
+<a href="{% url 'workspace_record' 'project' project.pk %}">Relationship graph</a>
+{% include "core/workspace/activity.html" %}
+</aside>
+</div>
+</div>
 {% endblock %}

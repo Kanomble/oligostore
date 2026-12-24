@@ -1309,7 +1309,7 @@ class ProjectViewTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_project_add_and_remove_primerpair(self):
-        response = self.client.get(
+        response = self.client.post(
             reverse("project_add_primerpair", args=[self.project.id, self.pair.id])
         )
         self.assertRedirects(
@@ -1318,7 +1318,7 @@ class ProjectViewTests(TestCase):
         )
         self.assertIn(self.pair, self.project.primerpairs.all())
 
-        response = self.client.get(
+        response = self.client.post(
             reverse("project_remove_primerpair", args=[self.project.id, self.pair.id])
         )
         self.assertRedirects(
@@ -1328,7 +1328,7 @@ class ProjectViewTests(TestCase):
         self.assertNotIn(self.pair, self.project.primerpairs.all())
 
     def test_project_add_and_remove_sequencefile(self):
-        response = self.client.get(
+        response = self.client.post(
             reverse(
                 "project_add_sequencefile",
                 args=[self.project.id, self.sequence_file.id],
@@ -1340,7 +1340,7 @@ class ProjectViewTests(TestCase):
         )
         self.assertIn(self.sequence_file, self.project.sequence_files.all())
 
-        response = self.client.get(
+        response = self.client.post(
             reverse(
                 "project_remove_sequencefile",
                 args=[self.project.id, self.sequence_file.id],
@@ -1353,7 +1353,7 @@ class ProjectViewTests(TestCase):
         self.assertNotIn(self.sequence_file, self.project.sequence_files.all())
 
     def test_project_add_and_remove_pcr_product(self):
-        response = self.client.get(
+        response = self.client.post(
             reverse(
                 "project_add_pcr_product",
                 args=[self.project.id, self.pcr_product.id],
@@ -1365,7 +1365,7 @@ class ProjectViewTests(TestCase):
         )
         self.assertIn(self.pcr_product, self.project.pcr_products.all())
 
-        response = self.client.get(
+        response = self.client.post(
             reverse(
                 "project_remove_pcr_product",
                 args=[self.project.id, self.pcr_product.id],

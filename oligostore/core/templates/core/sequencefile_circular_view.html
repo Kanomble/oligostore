@@ -12,6 +12,7 @@
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
+      <a class="os-btn" href="{% url 'workspace_file' sequence_file.pk %}?tab=map">Workspace viewer</a>
       <a class="btn btn-outline" href="{% url 'sequencefile_linear_view' sequence_file.id %}">Open linear view</a>
       <a class="btn btn-outline" href="{% url 'sequencefile_list' %}">Back to sequence files</a>
     </div>

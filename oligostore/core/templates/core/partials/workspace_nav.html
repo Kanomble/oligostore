@@ -1,0 +1,33 @@
+<aside class="os-rail" id="workspace-rail" aria-label="Workspace navigation">
+  <a class="os-brand" href="{% url 'home' %}">
+    <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
+      <path d="M5 10 16 4l11 6v12l-11 6-11-6Z" stroke="#57dfbb" stroke-width="3"/>
+      <path d="m5 10 11 6 11-6M16 16v12" stroke="white" stroke-width="2.5"/>
+    </svg>Oligostore
+  </a>
+  <nav>
+    <a href="{% url 'home' %}" {% if active == 'home' %}aria-current="page"{% endif %}><svg viewBox="0 0 20 20"><path d="M2 9l8-7 8 7M4 8v9h4v-5h4v5h4V8"/></svg>Overview</a>
+    <details open data-rail="library"><summary>Library</summary>
+      {% for kind, spec in collections %}
+      <a href="{% url spec.listing %}" {% if active == spec.listing %}aria-current="page"{% endif %}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="{% cycle 'M2 5h6l2 2h8v10H2zM2 9h16' 'M5 2h7l4 4v12H4V2zM7 9h6m-6 4h6' 'M3 16 16 3m-6 0h6v6M3 12l5 5' 'M2 6h15L13 2m4 12H2l4 4' 'M5 2h10M6 3v10l4 5 4-5V3M6 9h8' 'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4m-7 4v8' %}"/></svg>{{ spec.title }}
+      </a>
+      {% endfor %}
+      <a href="{% url 'workspace_history' %}" {% if active == 'workspace_history' %}aria-current="page"{% endif %}><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M10 5v6l4 2"/></svg>History</a>
+    </details>
+    <details open data-rail="projects"><summary>My projects</summary>
+      {% for project in projects %}<a href="{% url 'project_dashboard' project.pk %}"><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v10H2z"/></svg><span>{{ project.name }}</span></a>
+      {% empty %}<a href="{% url 'project_create' %}">+ Create project</a>{% endfor %}
+    </details>
+    <details open data-rail="recent"><summary>Recently opened</summary>
+      {% for item in recent %}<a href="{{ item.url }}" title="{{ item.title }} · {{ item.label }}"><span>{{ item.label }}</span></a>
+      {% empty %}<p>No recent records</p>{% endfor %}
+    </details>
+    <details data-rail="tools"><summary>Tools</summary>
+      <a href="{% url 'cloning_asset_list' %}">Cloning assets</a>
+      <a href="{% url 'analyze_sequence' %}">Primer design</a>
+      <a href="{% url 'primer_binding' %}">Binding analysis</a>
+      <a href="{% url 'primerpair_products' %}">Pair analysis</a>
+    </details>
+  </nav>
+</aside>

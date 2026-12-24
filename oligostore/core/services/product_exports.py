@@ -73,7 +73,7 @@ def _build_feature_location(feature, segments):
 
 def _iter_user_features(sequence_file, record_id):
     for feature in (
-        SequenceFeature.objects.filter(sequence_file=sequence_file, record_id=str(record_id))
+        SequenceFeature.objects.filter(sequence_file=sequence_file, record_id=str(record_id), source_revision="")
         .select_related("primer")
         .order_by("start", "end", "label")
     ):

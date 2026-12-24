@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.contrib.auth.models import User
 from functools import lru_cache
@@ -98,6 +99,37 @@ class SequenceFile(models.Model):
         return self.name
 
 
+class WorkspaceFileIndex(models.Model):
+    """Replaceable search generation. No sequence bytes, grants or user edits."""
+
+    source = models.OneToOneField(SequenceFile, related_name="workspace_index", on_delete=models.CASCADE)
+    version = models.PositiveIntegerField()
+    file_name = models.TextField()
+    file_type = models.CharField(max_length=20)
+    identity = models.JSONField(null=True)
+    checksum = models.CharField(max_length=64)
+    indexed_at = models.DateTimeField(auto_now_add=True)
+
+
+class WorkspaceSearchEntry(models.Model):
+    catalog = models.ForeignKey(WorkspaceFileIndex, on_delete=models.CASCADE)
+    number = models.PositiveIntegerField()
+    record_id = models.TextField()
+    # -1 is the record itself. Other ordinals match the imported viewer keys.
+    ordinal = models.IntegerField()
+    label = models.TextField()
+    search_text = models.TextField()
+    local_revision = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["catalog", "number", "ordinal"], name="workspace_search_position")
+        ]
+        indexes = [
+            GinIndex(fields=["search_text"], opclasses=["gin_trgm_ops"], name="workspace_text_trgm")
+        ]
+
+
 class PendingFileDeletion(models.Model):
     """Storage work recorded in the same transaction as the file removal."""
 
@@ -143,6 +175,12 @@ class SequenceFeature(models.Model):
         default=TYPE_PRIMER_BIND,
     )
     label = models.CharField(max_length=255)
+    category = models.CharField(max_length=40, default="Custom")
+    color = models.CharField(max_length=7, default="#087f78")
+    description = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    source_revision = models.CharField(max_length=64, blank=True)
+    version = models.PositiveIntegerField(default=1)
     created_by = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
@@ -170,6 +208,8 @@ class PrimerBindingResult(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 class Project(AccessControllModel):
+    primers = models.ManyToManyField("Primer", related_name="direct_projects", blank=True)
+    constructs = models.ManyToManyField("CloningConstruct", related_name="projects", blank=True)
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -191,6 +231,30 @@ class Project(AccessControllModel):
 
     def __str__(self):
         return self.name
+
+class WorkspaceEvent(models.Model):
+    """Append-only application history, visible only through the owning scope."""
+
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    sequence_file = models.ForeignKey(SequenceFile, null=True, on_delete=models.CASCADE)
+    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=32)
+    kind = models.CharField(max_length=20)
+    target_id = models.PositiveBigIntegerField()
+    record_id = models.CharField(max_length=255, blank=True)
+    changes = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(project__isnull=False, sequence_file__isnull=True)
+                | models.Q(project__isnull=True, sequence_file__isnull=False),
+                name="workspace_event_single_scope",
+            ),
+        ]
+
 
 class Primer(AccessControllModel):
     primer_name = models.CharField(max_length=100)

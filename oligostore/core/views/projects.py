@@ -4,35 +4,25 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db import transaction
+from django.http import Http404
+from django.views.decorators.http import require_POST
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.text import slugify
 
-from ..access import (
-    accessible_pcr_products,
-    accessible_primer_pairs,
-    accessible_primers,
-    accessible_projects,
-    accessible_sequence_files,
-)
+from ..access import accessible_projects, accessible_sequence_files
+from ..services.project_inventory import membership, project_events, project_inventory, project_primers
+from ..services.workspace import COLLECTIONS, link, records, remember
 from ..forms import ProjectForm
-from ..models import Project
+from ..models import Project, WorkspaceEvent
 from ..services.creation import create_owned_project
 from ..services.listing import apply_ordering, apply_search
 from .utils import paginate_queryset
 
 
 def _get_member_project(request, project_id):
-    return Project.objects.filter(users=request.user, id=project_id).prefetch_related(
-        "users",
-        "primerpairs__forward_primer",
-        "primerpairs__reverse_primer",
-        "sequence_files",
-        "pcr_products__sequence_file",
-        "pcr_products__forward_primer",
-        "pcr_products__reverse_primer",
-    ).first()
+    return accessible_projects(request.user).filter(pk=project_id).first()
 
 
 def _project_member_forbidden(message):
@@ -40,69 +30,54 @@ def _project_member_forbidden(message):
 
 
 @login_required
+@require_POST
+@transaction.atomic
+def project_membership(request, project_id, kind, pk, action):
+    if kind not in COLLECTIONS or not COLLECTIONS[kind].relation or action not in ("add", "remove"):
+        raise Http404
+    project = get_object_or_404(Project.objects.select_for_update(), pk=project_id,
+                                pk__in=accessible_projects(request.user))
+    target = get_object_or_404(records(request.user, kind), pk=pk)
+    members = membership(project, kind)
+    adding = action == "add"
+    if members.filter(pk=pk).exists() != adding:
+        if adding:
+            members.add(target)
+        else:
+            members.remove(target)
+        WorkspaceEvent.objects.create(
+            project=project, actor=request.user, action="Added" if adding else "Removed",
+            kind=kind, target_id=pk, changes={"label": getattr(target, COLLECTIONS[kind].label)},
+        )
+    response = redirect("project_dashboard", project_id=project_id)
+    if request.GET:
+        response["Location"] += "?" + request.GET.urlencode()
+    return response
+
+
+# Retain the original named endpoints for existing integrations.
 def project_add_primerpair(request, project_id, pair_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to add these primer to your project.")
-    pair = get_object_or_404(accessible_primer_pairs(request.user), id=pair_id)
-
-    project.primerpairs.add(pair)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "pair", pair_id, "add")
 
 
-@login_required
 def project_remove_primerpair(request, project_id, pair_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to remove these primer pairs from your project.")
-    pair = get_object_or_404(accessible_primer_pairs(request.user), id=pair_id)
-
-    project.primerpairs.remove(pair)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "pair", pair_id, "remove")
 
 
-@login_required
 def project_add_sequencefile(request, project_id, sequencefile_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to add sequence files to this project.")
-    sequence_file = get_object_or_404(accessible_sequence_files(request.user), id=sequencefile_id)
-
-    project.sequence_files.add(sequence_file)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "file", sequencefile_id, "add")
 
 
-@login_required
 def project_remove_sequencefile(request, project_id, sequencefile_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to remove sequence files from this project.")
-    sequence_file = get_object_or_404(accessible_sequence_files(request.user), id=sequencefile_id)
-
-    project.sequence_files.remove(sequence_file)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "file", sequencefile_id, "remove")
 
 
-@login_required
 def project_add_pcr_product(request, project_id, pcr_product_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to add PCR products to this project.")
-    pcr_product = get_object_or_404(accessible_pcr_products(request.user), id=pcr_product_id)
-
-    project.pcr_products.add(pcr_product)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "product", pcr_product_id, "add")
 
 
-@login_required
 def project_remove_pcr_product(request, project_id, pcr_product_id):
-    project = _get_member_project(request, project_id)
-    if project is None:
-        return _project_member_forbidden("You are not allowed to remove PCR products from this project.")
-    pcr_product = get_object_or_404(accessible_pcr_products(request.user), id=pcr_product_id)
-
-    project.pcr_products.remove(pcr_product)
-    return redirect("project_dashboard", project_id=project_id)
+    return project_membership(request, project_id, "product", pcr_product_id, "remove")
 
 
 @login_required
@@ -110,40 +85,22 @@ def project_dashboard(request, project_id):
     project = _get_member_project(request, project_id)
     if project is None:
         return _project_member_forbidden("You do not have access to this project.")
-
-    all_primers = accessible_primers(request.user)
-    attached_pairs = project.primerpairs.all()
-    attached_sequence_files = project.sequence_files.all()
-    attached_pcr_products = project.pcr_products.all()
-
-    available_pairs = accessible_primer_pairs(request.user).exclude(
-        id__in=attached_pairs.values_list("id", flat=True)
-    ).select_related("forward_primer", "reverse_primer").order_by("name")
-    available_sequence_files = accessible_sequence_files(request.user).exclude(
-        id__in=attached_sequence_files.values_list("id", flat=True)
-    ).order_by("name")
-    available_pcr_products = accessible_pcr_products(request.user).exclude(
-        id__in=attached_pcr_products.values_list("id", flat=True)
-    ).select_related(
-        "sequence_file",
-        "forward_primer",
-        "reverse_primer",
-    ).order_by("-created_at", "name")
-
-    return render(
-        request,
-        "core/project_dashboard.html",
-        {
-            "project": project,
-            "all_primers": all_primers,
-            "attached_pairs": attached_pairs,
-            "available_pairs": available_pairs,
-            "attached_sequence_files": attached_sequence_files,
-            "available_sequence_files": available_sequence_files,
-            "attached_pcr_products": attached_pcr_products,
-            "available_pcr_products": available_pcr_products,
-        },
-    )
+    remember(request, "project", project.pk)
+    counts, rows = project_inventory(request.user, project, request.GET)
+    page, query = paginate_queryset(request, rows, per_page=20)
+    products = [item["target"] for item in page if item["kind"] == "product"]
+    files = dict(records(request.user, "product").filter(
+        pk__in=products, sequence_file__in=accessible_sequence_files(request.user),
+    ).values_list("pk", "sequence_file_id"))
+    for item in page:
+        kind, pk = item["kind"], item["target"]
+        item.update(url=link(kind, pk), title=COLLECTIONS[kind].title)
+        if kind == "product":
+            item["file"] = files.get(pk)
+    return render(request, "core/project_dashboard.html", {
+        "project": project, "counts": counts, "page_obj": page, "query_string": query,
+        "events": project_events(request.user, project), "adding": request.GET.get("mode") == "add",
+    })
 
 
 @login_required
@@ -152,10 +109,7 @@ def project_primer_list(request, project_id):
     if project is None:
         return _project_member_forbidden("You do not have access to this project.")
 
-    primers = accessible_primers(request.user).filter(
-        Q(as_forward_primer__projects=project)
-        | Q(as_reverse_primer__projects=project)
-    ).distinct()
+    primers = project_primers(project, request.user)
 
     q = request.GET.get("q")
     primers = apply_search(
@@ -197,7 +151,7 @@ def project_download_sequence_files(request, project_id):
     if project is None:
         return _project_member_forbidden("You do not have access to this project.")
 
-    sequence_files = project.sequence_files.all()
+    sequence_files = accessible_sequence_files(request.user).filter(projects=project)
     if not sequence_files.exists():
         messages.error(request, "No sequence files are associated with this project.")
         return redirect("project_dashboard", project_id=project_id)

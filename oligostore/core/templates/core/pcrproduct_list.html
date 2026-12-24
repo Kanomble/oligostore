@@ -77,11 +77,12 @@
               {% for product in pcr_products %}
                 <tr>
                   <td>
-                    <div class="font-semibold">{{ product.name }}</div>
+                    <a class="font-semibold link" href="{% url 'workspace_record' 'product' product.pk %}">{{ product.name }}</a>
                     <div class="text-xs opacity-70">{{ product.length }} bp</div>
                   </td>
                   <td>
-                    <div>{{ product.sequence_file.name }}</div>
+                    {% if product.visible_source %}
+                    <div>{{ product.visible_source }}</div>
                     <div class="text-xs opacity-70 flex flex-wrap gap-2">
                       <a href="{% url 'sequencefile_linear_view' product.sequence_file_id %}?pcr_product={{ product.id }}" class="btn btn-ghost btn-xs">
                         Open linear
@@ -90,6 +91,7 @@
                         Open circular
                       </a>
                     </div>
+                    {% else %}Source unavailable{% endif %}
                   </td>
                   <td class="font-mono">{{ product.record_id }}</td>
                   <td class="font-mono">

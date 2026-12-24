@@ -1,0 +1,26 @@
+<form id="annotation-form" method="post" action="{% url 'workspace_annotation' source.pk %}" hidden>
+  {% csrf_token %}
+  <input type="hidden" name="record" value="{{ selection.number }}">
+  <input type="hidden" name="record_id" value="{{ record.id }}">
+  <input type="hidden" name="revision" value="{{ selection.revision }}">
+  <input type="hidden" name="feature"><input type="hidden" name="version">
+  <label>Label<input name="label" maxlength="255" required></label>
+  <div class="coordinate-form">
+    <label>Type<select name="category">{% for name in categories %}<option>{{ name }}</option>{% endfor %}</select></label>
+    <label>Color<input name="color" type="color" value="#087f78"></label>
+  </div>
+  <div class="coordinate-form">
+    <label>Start<input type="number" name="start" min="1" max="{{ data.length }}" required></label>
+    <label>End<input type="number" name="end" min="1" max="{{ data.length }}" required></label>
+  </div>
+  <label>Strand<select name="strand"><option value="1">Forward (+)</option><option value="-1">Reverse (−)</option></select></label>
+  <label>Description<textarea name="description" rows="2" maxlength="4000"></textarea></label>
+  <label>Notes<textarea name="notes" rows="2" maxlength="4000"></textarea></label>
+  <p>Positions start at 1 and include both ends.{% if selection.circular %} Set start above end to cross the origin.{% endif %} Saved annotations belong to this workspace and stay out of product and construct exports. Anyone with file access can read the notes.</p>
+  <div role="alert"></div>
+  <div class="viewer-actions">
+    <button class="os-btn os-primary" value="save">Save</button>
+    <button class="os-btn" id="cancel-feature" type="button">Cancel</button>
+    <button class="os-btn os-danger" id="delete-feature" value="delete" formnovalidate>Delete</button>
+  </div>
+</form>

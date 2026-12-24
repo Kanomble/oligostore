@@ -127,7 +127,7 @@
                             class="checkbox checkbox-sm primer-select"
                         >
                     </td>
-                    <td class="font-semibold">{{ primer.primer_name }}</td>
+                    <td class="font-semibold"><a class="link" href="{% url 'workspace_record' 'primer' primer.pk %}">{{ primer.primer_name }}</a></td>
                     <td class="truncate max-w-xs">{{ primer.sequence }}</td>
                     <td class="truncate max-w-xs">
                         {{ primer.overhang_sequence|default:"-" }}

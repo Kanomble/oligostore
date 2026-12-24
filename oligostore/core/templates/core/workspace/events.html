@@ -1,0 +1,8 @@
+{% for event in events %}
+<details class="os-event">
+  <summary>{{ event.created_at|date:"j M Y H:i" }} · {{ event.actor|default:"Former user" }} · {{ event.action }} {% firstof event.changes.after.label event.changes.before.label %}</summary>
+  {% if event.changes.before %}<h3>Before</h3>{% for field, value in event.changes.before.items %}<p>{{ field|capfirst }} · {{ value }}</p>{% endfor %}{% endif %}
+  {% if event.changes.after %}<h3>After</h3>{% for field, value in event.changes.after.items %}<p>{{ field|capfirst }} · {{ value }}</p>{% endfor %}{% endif %}
+  <code>{{ event.changes.checksum }}</code>
+</details>
+{% empty %}<p>No recorded annotation changes.</p>{% endfor %}

@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}History · Oligostore{% endblock %}
+{% block content %}
+<div class="os">
+<header class="os-heading"><div><small>Library / History</small><h1>Historical records</h1></div>
+<form><input name="q" value="{{ request.GET.q }}" placeholder="Filter by name" aria-label="Filter by name"> <button class="os-btn">Filter</button></form></header>
+<div class="os-grid"><div>
+<section class="os-panel"><header><h2>Saved constructs</h2><span>Checked on access</span></header>
+{% for item in items %}
+<a href="{{ item.url }}" class="os-row"><strong>{{ item.label }}</strong><span>{{ item.status }}</span><time>{{ item.date|date:"j M Y" }}</time></a>
+{% empty %}<p class="os-empty">No matching saved records.</p>{% endfor %}
+{% include "core/pagination.html" %}</section>
+<section class="os-panel mt-4"><header><h2>Recent annotation changes</h2></header>
+{% for event in annotations %}
+<a class="os-row" href="{% url 'workspace_file' event.sequence_file_id %}?tab=history&amp;identifier={{ event.record_id|urlencode }}"><strong>{{ event.sequence_file.name }} · {{ event.record_id }}</strong><span>{{ event.action }} · {{ event.actor }}</span><time>{{ event.created_at|date:"j M H:i" }}</time></a>
+{% empty %}<p class="os-empty">No recorded changes.</p>{% endfor %}
+</section>
+<section class="os-panel mt-4"><header><h2>Recent imports</h2></header>
+{% for source in imports %}<a class="os-row" href="{% url 'sequencefile_review' source.pk %}"><strong>{{ source.name }}</strong><span>Import report</span><time>{{ source.uploaded_at|date:"j M Y" }}</time></a>
+{% empty %}<p class="os-empty">No imports available.</p>{% endfor %}</section></div>
+<aside class="os-inspector">{% include "core/workspace/activity.html" %}</aside></div>
+</div>
+{% endblock %}

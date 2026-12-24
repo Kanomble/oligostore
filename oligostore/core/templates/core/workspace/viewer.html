@@ -1,0 +1,123 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}{{ source.name }} · Record viewer{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/record_viewer.css' %}">{% endblock %}
+{% block content %}
+<div class="os" id="viewer">
+  <header class="os-heading">
+    <div><small><a href="{% url 'sequencefile_list' %}">Sequence files</a> / {{ source.get_file_type_display }}</small>
+      <h1>{{ source.name }}</h1></div>
+    {% if not error %}
+    <form method="get" class="os-tools">
+      <label for="record-number">Record</label>
+      {% if selection.records|length > 200 %}
+      <input id="record-number" type="number" name="record" min="1" max="{{ selection.records|length }}" value="{{ selection.number }}" required>
+      <span>of {{ selection.records|length }}</span>
+      {% else %}
+      <select id="record-number" name="record">
+        {% for option in selection.records %}<option value="{{ forloop.counter }}" {% if forloop.counter == selection.number %}selected{% endif %}>{{ forloop.counter }} · {{ option.id }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <button class="os-btn">Open</button>
+    </form>
+    {% if selection.records|length > 200 %}
+    <form method="get" class="os-tools">
+      <input name="identifier" placeholder="Exact record identifier" aria-label="Exact record identifier" required>
+      <button class="os-btn">Find record</button>
+    </form>
+    {% endif %}
+    {% endif %}
+  </header>
+  {% if error %}<p role="alert" class="os-note">{{ error }}</p>
+  <a class="os-btn" href="{% url 'workspace_file' source.pk %}">Open first record</a>
+  {% else %}
+  {% if selection.ambiguous %}<div class="os-note">Duplicate or unavailable identifier. Local annotations and editing are disabled for this record.</div>{% endif %}
+  {% if not selection.available %}<div class="os-note">Sequence missing or incomplete. Only available metadata is shown.</div>{% endif %}
+  {% if skipped %}<div class="os-note">{{ skipped }} annotation{{ skipped|pluralize }} hidden due to missing locations, invalid bounds or changed file content.</div>{% endif %}
+  {% if selection.warnings %}<div class="os-note">{{ selection.warnings }} parser warning{{ selection.warnings|pluralize }}. Review the import report before using this record.</div>{% endif %}
+  <div class="os-grid">
+    <section class="os-panel">
+      <header><h2>{{ record.id }}</h2><span>{{ data.length }} bp &nbsp;·&nbsp; {{ record.annotations.topology|default:"Topology unknown (linear display)"|capfirst }} &nbsp;·&nbsp; {{ data.total }} annotations</span></header>
+      <nav class="os-tabs" aria-label="Record views">
+        <button data-tab="overview">Overview</button><button data-tab="map">Map</button>
+        <button data-tab="sequence">Sequence</button><button data-tab="annotations">Annotations</button>
+        <button data-tab="primers">Primers</button><button data-tab="restrictions">Restrictions</button>
+        <button data-tab="history">History</button>
+      </nav>
+      <div id="view-message" aria-live="polite"></div>
+      <div id="annotation-message" aria-live="polite"></div>
+      <div data-views="overview" class="os-pad"><p>{{ record.description }}</p><p>{{ source.description }}</p>
+        {% if record.annotations.organism %}<p>Organism · {{ record.annotations.organism }}</p>{% endif %}
+        {% if record.annotations.molecule_type %}<p>Molecule · {{ record.annotations.molecule_type }}</p>{% endif %}
+      </div>
+      <div data-views="map sequence annotations primers restrictions overview" class="os-tools" id="range-tools">
+        <button class="os-btn" id="previous" aria-label="Pan left">←</button>
+        <button class="os-btn" id="next" aria-label="Pan right">→</button>
+        <button class="os-btn" id="zoom-in" aria-label="Zoom in">+</button>
+        <button class="os-btn" id="zoom-out" aria-label="Zoom out">−</button>
+        <button class="os-btn" id="fit">Fit</button>
+        <output id="viewport"></output>
+      </div>
+      <div data-views="overview map annotations primers" id="map-panel">
+        <svg id="record-map" viewBox="0 0 760 240" aria-label="Record map. Select a feature or drag across the ruler to select a region."></svg>
+        <div id="map-legend" class="os-tools"></div>
+      </div>
+      <div data-views="sequence map annotations primers" id="sequence-panel">
+        <div class="os-tools"><strong>Nucleotides</strong><span id="sequence-range"></span>
+          <button class="os-btn" id="back-page" aria-label="Previous sequence page">‹</button>
+          <button class="os-btn" id="forward-page" aria-label="Next sequence page">›</button>
+        </div>
+        <div class="os-scroll" id="bases" tabindex="0" aria-label="Nucleotide sequence"></div>
+      </div>
+      <div data-views="overview map sequence annotations primers" id="features">
+        <div class="os-tools">
+          <input type="search" id="feature-filter" placeholder="Find annotations" aria-label="Filter annotations">
+          <select id="origin" aria-label="Annotation source"><option value="">All sources</option><option>Local</option><option>Imported</option><option>Primer</option><option>Analysis</option></select>
+          <select id="feature-sort" aria-label="Sort annotations"><option value="start">Position</option><option value="label">Label</option><option value="type">Type</option><option value="strand">Strand</option></select>
+          <output id="feature-count"></output>
+        </div>
+        <div class="os-scroll"><table aria-label="Annotations"><thead><tr><th>Label</th><th>Type</th><th>Location</th><th>Source</th></tr></thead><tbody id="feature-rows"></tbody></table></div>
+        <div class="os-tools"><button class="os-btn" id="less">Previous</button><button class="os-btn" id="more">Next</button></div>
+      </div>
+      <div data-views="restrictions" class="os-pad" hidden>
+        <h2>Restriction sites in the displayed sequence window</h2>
+        <p>Uses the existing linear window viewer. Sites crossing window boundaries or the origin may be missing. An empty result does not establish absence.</p>
+        <div class="os-scroll"><table><thead><tr><th>Name</th><th>Interval</th></tr></thead><tbody id="sites"></tbody></table></div>
+      </div>
+      <div data-views="history" class="os-pad" hidden>
+        <h2>Import and annotation history</h2>
+        <p>Imported {{ source.uploaded_at|date:"j M Y H:i" }} by {{ source.uploaded_by }}.</p>
+        <h3>Current file SHA-256</h3><code>{{ selection.checksum }}</code>
+        <p>Import-time bytes were not separately archived.</p>
+        {% include "core/workspace/events.html" %}
+      </div>
+    </section>
+    <aside class="os-inspector" id="inspector">
+      <small>Inspector / Selection</small>
+      <h2 id="selected-label">Region</h2>
+      <form id="select-range" class="coordinate-form">
+        <label>Start<input name="start" type="number" min="1" max="{{ data.length }}" required></label>
+        <label>End<input name="end" type="number" min="1" max="{{ data.length }}" required></label>
+        <button class="os-btn">Go</button>
+      </form>
+      <p id="feature-info"></p><a id="feature-link" hidden>Open linked primer →</a>
+      {% if editable %}
+        <div class="viewer-actions"><button class="os-btn os-primary" id="new-feature">+ Annotation</button>
+          <button class="os-btn" id="edit-feature" hidden>Edit</button></div>
+        {% include "core/workspace/annotation_form.html" %}
+      {% else %}<p>Read-only annotations</p>{% endif %}
+      <hr>
+      <small>File details</small>
+      <p>{{ source.uploaded_by }} · {{ source.uploaded_at|date:"j M Y" }}</p>
+      <a href="{% url 'sequencefile_review' source.pk %}?record={{ selection.number }}">Import report</a>
+      <a href="{% url 'workspace_file' source.pk %}?record={{ selection.number }}&amp;tab=history">Annotation history</a>
+      <a href="{% url 'workspace_record' 'file' source.pk %}">Relationships and provenance</a>
+      <a href="{% url 'sequencefile_linear_view' source.pk %}">Linear analysis</a>
+      <a href="{% url 'sequencefile_circular_view' source.pk %}">Circular viewer</a>
+    </aside>
+  </div>
+  {{ data|json_script:"record-data" }}
+  <script defer src="{% static 'js/record_viewer.js' %}"></script>
+  {% endif %}
+</div>
+{% endblock %}

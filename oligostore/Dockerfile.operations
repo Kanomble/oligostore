@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium chromi
     && python -m pip install --no-cache-dir selenium==4.30.0 \
     && python -m pip check \
     && useradd --create-home runner
+RUN apt-get update && apt-get install -y --no-install-recommends webkit2gtk-driver xvfb xauth
 COPY manage.py .
 COPY oligostore/ oligostore/
 COPY core/ core/

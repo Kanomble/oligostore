@@ -59,7 +59,7 @@ def get_sequence_records(sequence_file, loader):
     return _load_sequences_cached(file_path, sequence_file.file_type, content, loader)
 
 
-def extract_record_features(record):
+def extract_record_features(record, *, include_parts=False):
     features = []
     for feature in getattr(record, "features", []):
         if feature.location is None:
@@ -72,6 +72,13 @@ def extract_record_features(record):
 
         if end < start:
             continue
+        if include_parts:
+            try:
+                parts = [[int(part.start) + 1, int(part.end), part.strand] for part in feature.location.parts]
+            except (TypeError, ValueError):
+                continue
+            if any(part.ref for part in feature.location.parts):
+                continue
 
         qualifiers = getattr(feature, "qualifiers", {}) or {}
         label = (
@@ -100,10 +107,12 @@ def extract_record_features(record):
                 "note": str(description),
             }
         )
+        if include_parts:
+            features[-1]["parts"] = parts
     return features
 
 
-def extract_user_features(sequence_file, record_id):
+def extract_user_features(sequence_file, record_id, *, revision=""):
     return [
         {
             "start": int(feature.start),
@@ -120,7 +129,7 @@ def extract_user_features(sequence_file, record_id):
         for feature in SequenceFeature.objects.filter(
             sequence_file=sequence_file,
             record_id=str(record_id),
-        ).select_related("primer")
+        ).filter(source_revision__in=["", revision]).select_related("primer")
     ]
 
 

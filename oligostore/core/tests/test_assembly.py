@@ -8,6 +8,7 @@ from dataclasses import replace
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
+from Bio.SeqFeature import FeatureLocation, SeqFeature
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -265,6 +266,33 @@ class ArchiveFixtureMixin:
 
 
 class ArchiveIntegrityTests(ArchiveFixtureMixin, TestCase):
+    def test_history_and_comparison_use_archived_features_only(self):
+        other = CloningConstruct.objects.get(pk=self.saved.pk)
+        other.pk = None
+        record = SeqIO.read(StringIO(self.content), "genbank")
+        record.features.append(SeqFeature(FeatureLocation(0, 3, strand=-1), type="misc_feature",
+                                          qualifiers={"label": ["Original note"]}))
+        output = StringIO()
+        SeqIO.write(record, output, "genbank")
+        other.detail_display_snapshot["genbank"] = output.getvalue()
+        other.detail_display_snapshot["review"]["result"]["export_sha256"] = sha256(
+            output.getvalue().encode()
+        ).hexdigest()
+        other.save()
+        other.users.add(self.user)
+        url = reverse("compare_constructs", args=[self.saved.pk, other.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Right only")
+        self.assertContains(page, "Original note")
+        history = reverse("workspace_history")
+        self.assertContains(self.client.get(history), "Verified archive", count=2)
+        other.detail_display_snapshot = {}
+        other.save()
+        self.assertContains(self.client.get(history), "Archive unavailable")
+        self.assertNotContains(self.client.get(url), "Original note", status_code=409)
+        other.users.clear()
+        self.assertNotContains(self.client.get(history), "Archive unavailable")
+
     def test_comparison_rechecks_both_permissions_and_integrity(self):
         choose = reverse("choose_comparison", args=[self.saved.pk])
         self.assertContains(self.client.get(self.detail), choose)

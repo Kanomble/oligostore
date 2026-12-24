@@ -84,7 +84,7 @@
                             class="checkbox checkbox-sm primerpair-select"
                         >
                     </td>
-                    <td class="font-semibold">{{ pair.name }}</td>
+                    <td class="font-semibold"><a class="link" href="{% url 'workspace_record' 'pair' pair.pk %}">{{ pair.name }}</a></td>
                     <td>{{ pair.forward_primer.sequence }}</td>
                     <td>{{ pair.forward_primer.tm }} </td>
                     <td>{{ pair.reverse_primer.sequence }} </td>

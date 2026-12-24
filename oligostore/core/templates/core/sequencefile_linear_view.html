@@ -11,7 +11,8 @@
         {{ sequence_file.name }} ({{ sequence_file.get_file_type_display }}) - inspect and select regions along the sequence.
       </p>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
+      <a class="os-btn" href="{% url 'workspace_file' sequence_file.pk %}">Workspace viewer</a>
       <a class="btn btn-outline" href="{% url 'sequencefile_circular_view' sequence_file.id %}">Circular view</a>
       <a class="btn btn-outline" href="{% url 'pcrproduct_list' %}">Saved PCR products</a>
       <a class="btn btn-outline" href="{% url 'sequencefile_list' %}">Back to sequence files</a>

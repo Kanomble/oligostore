@@ -1,4 +1,4 @@
-"""Headless Chromium regressions on Django's test-only live server."""
+"""Chromium and WebKit regressions on Django's test-only live server."""
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,28 +10,18 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.webkitgtk.service import Service as WebKitService
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select, WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 
-from core.models import CloningConstruct, SequenceFile
+from core.models import CloningConstruct, Project, SequenceFeature, SequenceFile
 from core.services.search_session import SearchUnavailable
 
 
-class BrowserTests(StaticLiveServerTestCase):
+class WorkspaceBrowserMixin:
     host = "127.0.0.1"
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        options = webdriver.ChromeOptions()
-        options.binary_location = "/usr/bin/chromium"
-        # The non-root checks container has no capabilities or external network.
-        for flag in ("--headless", "--no-sandbox", "--disable-background-networking", "--window-size=1360,980"):
-            options.add_argument(flag)
-        cls.browser = webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options)
-        cls.addClassCleanup(cls.browser.quit)
-        cls.browser.set_page_load_timeout(20)
 
     def setUp(self):
         super().setUp()
@@ -74,6 +64,131 @@ class BrowserTests(StaticLiveServerTestCase):
     def assert_status(self, expected):
         status = self.browser.execute_script("return performance.getEntriesByType('navigation')[0].responseStatus")
         self.assertEqual(status, expected)
+
+    def test_workspace_selection_edit_and_history(self):
+        feature = SequenceFeature.objects.create(
+            sequence_file=self.own, record_id=self.own.name, start=1, end=1, strand=-1,
+            label="Local marker", created_by=self.viewer, feature_type="custom",
+        )
+        self.visit("workspace_file", self.own.pk)
+        self.element("[data-tab=map]").click()
+        self.element(f'[data-feature="f{feature.pk}"]').send_keys(Keys.ENTER)
+        self.assertEqual(self.element("#selected-label").text, "Local marker")
+        self.assertEqual(self.element("#bases mark").text, "A")
+        self.assertEqual(self.element("#feature-rows [aria-selected=true] button").text, "Local marker")
+        self.element("#edit-feature").click()
+        label = self.element("#annotation-form [name=label]")
+        label.clear()
+        label.send_keys("Revised marker")
+        self.element("#annotation-form button[value=save]").click()
+        self.wait.until(EC.staleness_of(label))
+        self.wait.until(lambda driver: "Revised marker" in self.element("#selected-label").text)
+        self.element("[data-tab=history]").click()
+        self.assertIn("Edited Revised marker", self.element(".os-event").text)
+        self.element(".os-event summary").click()
+        self.assertIn("Local marker", self.element(".os-event").text)
+        self.browser.back()
+        self.wait.until(lambda driver: self.element("#feature-rows").is_displayed())
+        self.element("#feature-rows button").click()
+        self.element("[data-tab=sequence]").click()
+        self.assertEqual(self.element("#bases mark").text, "A")
+
+    def test_workspace_create_find_and_confirm_delete(self):
+        self.visit("workspace_file", self.own.pk)
+        self.element("#new-feature").click()
+        label = self.element("#annotation-form input[name=label]")
+        label.send_keys("Marker 125")
+        self.element("#annotation-form button[value=save]").click()
+        self.wait.until(EC.staleness_of(label))
+        self.wait.until(lambda driver: "Marker 125" in self.element("#selected-label").text)
+        self.element("#os-find").send_keys("Marker 125", Keys.ENTER)
+        self.wait.until(lambda driver: self.element("main a[href*='feature=f']")).click()
+        self.wait.until(lambda driver: self.element("#selected-label").text == "Marker 125")
+        self.element("#edit-feature").click()
+        self.element("#delete-feature").click()
+        self.browser.switch_to.alert.dismiss()
+        self.assertTrue(SequenceFeature.objects.exists())
+        delete = self.element("#delete-feature")
+        delete.click()
+        self.browser.switch_to.alert.accept()
+        self.wait.until(EC.staleness_of(delete))
+        self.wait.until(lambda driver: not SequenceFeature.objects.exists())
+        self.wait.until(lambda driver: "No matching annotations" in self.element("#feature-count").text)
+
+    def test_project_navigation_and_historical_review(self):
+        project = Project.objects.create(name="Records", creator=self.viewer)
+        project.users.add(self.viewer)
+        saved = CloningConstruct.objects.create(name="Historical record", creator=self.viewer)
+        saved.users.add(self.viewer)
+        self.visit("project_dashboard", project.pk)
+        self.element("#add-records").click()
+        self.element(f'#project-inventory form[action*="/file/{self.own.pk}/add/"] button').click()
+        self.visit("project_dashboard", project.pk)
+        self.element(f'#project-inventory a[href="{reverse("workspace_file", args=[self.own.pk])}"]').click()
+        self.assertIn(self.own.name, self.element("main h1").text)
+        self.element(f'#workspace-rail a[href="{reverse("workspace_history")}"]').click()
+        self.assertIn("Historical record", self.element("main").text)
+        self.element('main a[href*="/records/construct/"]').click()
+        self.assertIn("Historical", self.element("main .os-pad").text)
+        self.assertFalse(self.browser.find_elements(By.CSS_SELECTOR, "main a[href*='/compare/']"))
+
+    def test_large_sequence_reuses_the_latest_window(self):
+        source = SequenceFile.objects.create(
+            name="Large", uploaded_by=self.viewer, file_type="fasta",
+            file=SimpleUploadedFile("large.fa", b">large\n" + b"A" * 5600 + b"C" * 8000),
+        )
+        self.browser.get(self.live_server_url + reverse("workspace_file", args=[source.pk])
+                         + "?tab=sequence&pageStart=5001")
+        self.wait.until(lambda driver: "AAAA" in self.element("#bases").text)
+        self.element("#forward-page").click()
+        self.wait.until(lambda driver: "CCCC" in self.element("#bases").text)
+        self.assertIn("5601", self.element("#sequence-range").text)
+        windows = self.browser.execute_script(
+            "return performance.getEntriesByType('resource').filter(e=>e.name.includes('/region/')).length"
+        )
+        self.assertEqual(windows, 1)
+
+    def test_dense_annotations_page_filter_and_select(self):
+        SequenceFeature.objects.bulk_create([
+            SequenceFeature(sequence_file=self.own, record_id=self.own.name, start=1, end=2,
+                            label=f"Marker {i:03d}", created_by=self.viewer, feature_type="custom")
+            for i in range(240)
+        ])
+        self.visit("workspace_file", self.own.pk)
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, "#feature-rows tr")), 30)
+        self.element("#more").click()
+        self.wait.until(lambda driver: "Marker 030" in self.element("#feature-rows").text)
+        self.element("#feature-filter").send_keys("Marker 239")
+        self.wait.until(lambda driver: "Marker 239" in self.element("#feature-rows").text)
+        self.element("#feature-rows button").click()
+        self.assertEqual(self.element("#selected-label").text, "Marker 239")
+        self.element("[data-tab=sequence]").click()
+        self.wait.until(lambda driver: self.element("#sequence-panel").is_displayed())
+        self.assertEqual(self.element("#bases mark").text, "AA")
+
+
+class WebKitWorkspaceTests(WorkspaceBrowserMixin, StaticLiveServerTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.browser = webdriver.WebKitGTK(service=WebKitService("/usr/bin/WebKitWebDriver"))
+        cls.addClassCleanup(cls.browser.quit)
+        cls.browser.set_window_size(1360, 980)
+        cls.browser.set_page_load_timeout(20)
+
+
+class BrowserTests(WorkspaceBrowserMixin, StaticLiveServerTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        options = webdriver.ChromeOptions()
+        options.binary_location = "/usr/bin/chromium"
+        # The non-root checks container has no capabilities or external network.
+        for flag in ("--headless", "--no-sandbox", "--disable-background-networking", "--window-size=1360,980"):
+            options.add_argument(flag)
+        cls.browser = webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options)
+        cls.addClassCleanup(cls.browser.quit)
+        cls.browser.set_page_load_timeout(20)
 
     def choose_assets(self):
         # Use fixed UI choices and a synthetic preview. The real forms, source

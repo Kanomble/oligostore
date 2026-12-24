@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}
+{% block title %}Search · Oligostore{% endblock %}
+{% block content %}
+<div class="os">
+  <header class="os-heading"><div><small>Library / Search</small><h1>Results for “{{ term }}”</h1></div></header>
+  <div class="os-panel">
+    {% for group in groups %}<div class="os-group">
+      <a href="{% url group.spec.listing %}?q={{ term|urlencode }}">{{ group.spec.title }} <span>Browse →</span></a>
+      {% include "core/workspace/rows.html" with rows=group.rows %}
+      {% if group.page.has_other_pages %}<div class="os-tools">
+      {% if group.page.has_previous %}<a href="?term={{ term|urlencode }}&amp;{{ group.kind }}={{ group.page.previous_page_number }}">Previous</a>{% endif %}
+      {{ group.page.number }} / {{ group.page.paginator.num_pages }}
+      {% if group.page.has_next %}<a href="?term={{ term|urlencode }}&amp;{{ group.kind }}={{ group.page.next_page_number }}">Next</a>{% endif %}
+      </div>{% endif %}
+    </div>{% empty %}<p class="os-empty">No matching record names or descriptions.</p>{% endfor %}
+  </div>
+  {% if term %}
+  <section class="os-panel mt-4">
+    <header><h2>Sequence identifiers and annotations</h2><span>{{ search.scanned }} file{{ search.scanned|pluralize }} checked</span></header>
+    {% if search.failed %}<div class="os-note">{{ search.failed }} file{{ search.failed|pluralize }} could not be read.</div>{% endif %}
+    {% for hit in page_obj %}
+    <a class="os-row" href="{{ hit.url }}"><strong>{{ hit.text|truncatechars:130 }}</strong><span>{{ hit.identifier }}</span><span>{{ hit.file }}</span></a>
+    {% empty %}<p class="os-empty">No matching identifiers or annotations on this page.</p>{% endfor %}
+    <div class="os-tools">
+      {% if search.page > 1 %}<a href="?{{ query_string }}&amp;page={{ search.page|add:'-1' }}">← Previous matches</a>{% endif %}
+      {% if search.more %}<a href="?{{ query_string }}&amp;page={{ search.page|add:'1' }}">Next matches →</a>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

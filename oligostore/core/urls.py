@@ -19,6 +19,7 @@ from .views.cloning import (
     cloning_construct_save_sequence_file,
 )
 from .views.home import home
+from .views import workspace, workspace_files
 from .views.review import compare_constructs, sequencefile_review, sequencefile_review_filter
 from .views.primerpairs import (
     download_selected_primerpairs,
@@ -39,6 +40,7 @@ from .views.primers import (
     primer_list,
 )
 from .views.projects import (
+    project_membership,
     project_add_pcr_product,
     project_add_primerpair,
     project_add_sequencefile,
@@ -71,11 +73,20 @@ from .views.sequence_files import (
 )
 
 urlpatterns = [
+    path("workspace/history/", workspace.history, name="workspace_history"),
+    path("workspace/search/", workspace.search, name="workspace_search"),
+    path("workspace/records/<str:kind>/<int:pk>/", workspace.record, name="workspace_record"),
+    path("workspace/files/<int:pk>/", workspace_files.viewer, name="workspace_file"),
+    path("workspace/files/<int:pk>/region/", workspace_files.region, name="workspace_region"),
+    path("workspace/files/<int:pk>/features/", workspace_files.features, name="workspace_features"),
+    path("workspace/files/<int:pk>/annotations/", workspace_files.annotation, name="workspace_annotation"),
     path("", home, name="home"),
     path("register/", register, name="register"),
     path("projects/", project_list, name="project_list"),
     path("projects/create/", project_create, name="project_create"),
     path("projects/<int:project_id>/", project_dashboard, name="project_dashboard"),
+    path("projects/<int:project_id>/records/<str:kind>/<int:pk>/<str:action>/",
+         project_membership, name="project_membership"),
     path("projects/<int:project_id>/primers/", project_primer_list, name="project_primer_list"),
     path(
         "projects/<int:project_id>/sequence-files/download/",

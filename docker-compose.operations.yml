@@ -5,6 +5,16 @@ networks:
     internal: true
 
 services:
+  workspace-cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
   rehearsal-db:
     image: postgres:15
     environment:
@@ -18,6 +28,8 @@ services:
       retries: 20
 
   checks:
+    # xvfb-run needs to receive the display server readiness signal.
+    init: true
     shm_size: 512mb
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -25,13 +37,16 @@ services:
       context: ./oligostore
       dockerfile: Dockerfile.operations
     depends_on:
+      workspace-cache:
+        condition: service_healthy
       rehearsal-db:
         condition: service_healthy
     environment:
       DJANGO_DEBUG: "True"
+      WORKSPACE_CACHE_URL: redis://workspace-cache:6379/0
       POSTGRES_HOST: rehearsal-db
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: rehearsal
       POSTGRES_DB: postgres
-    command: ["python", "-W", "error:Function deprecated", "manage.py", "test",
-              "core.tests.operations.restore", "core.tests.operations.browser", "-v", "2"]
+    command: ["xvfb-run", "-a", "python", "-W", "error:Function deprecated", "manage.py", "test",
+              "core.tests.operations.restore", "core.tests.operations.cache", "core.tests.operations.browser", "-v", "2"]
